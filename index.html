@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Chess opening trainer</title>
-<meta name="claude:search" content="An interactive chess opening teacher with a playable board. For every move it states the problem in the position, explains why the move solves it, draws that reasoning on the board with red, blue and green arrows, and can read it aloud. Covers 33 opening lines that can be learned as White or as Black, then solved without help, with spaced repetition reviews and your own lines from PGN. Plum board, yellow highlights. Similar to Chessable or a chess coach.">
+<meta name="claude:search" content="An interactive chess opening teacher with a playable board. For every move it states the problem in the position, explains why the move solves it, draws that reasoning on the board with red, blue and green arrows, and can read it aloud. Covers 33 opening lines that can be learned as White or as Black, then solved without help, with spaced repetition reviews. Plum board, yellow highlights. Similar to Chessable or a chess coach.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Learn chess openings by their reasons: every move explained, drawn on the board and read aloud, then trained with spaced repetition. 33 lines for White and Black.">
 <meta name="theme-color" content="#3f1749">
@@ -54,6 +54,13 @@ button,select{cursor:pointer}
 #side{margin:0 auto 0 0;width:min(340px,88%);height:100%;max-height:none;border-radius:0 12px 12px 0;padding:calc(18px + env(safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px)) calc(18px + env(safe-area-inset-left,0px))}
 #side[open]{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(-100%)}}
 #side>div{gap:12px}#side .btn{margin-top:6px}
+.sheet{width:min(1100px,calc(100% - 20px));background:var(--bg);color:var(--ink);--act:light-dark(#3f1749,#ffc933);--on-act:light-dark(#fff,#24102b)}
+.sheet .btn{justify-self:start}
+#guide{width:min(720px,calc(100% - 20px));background:#ffc933;color:#24102b;--act:#3f1749;--on-act:#fff}
+#offer{margin:auto auto 0;width:min(520px,100%);max-width:100%;border-radius:14px 14px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+#offer[open]{animation:rise .2s ease-out}@keyframes rise{from{transform:translateY(100%)}}
+#offer .two{display:flex;gap:10px;flex-wrap:wrap}#offer-no{min-height:44px;padding:8px 16px;border:2px solid #8b5c96;border-radius:6px;background:none;color:#fff;font-weight:700}#offer-no[hidden]{display:none}
+#tools [hidden]{display:none}#hint{position:relative}#hintn{position:absolute;right:5px;bottom:3px;font:700 11px/1 system-ui,sans-serif;font-style:normal}
 .row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:6px 12px;border:2px solid #8b5c96;border-radius:6px;background:none;color:#fff;font-weight:700;text-align:left}
 .row span{flex:1}.row small{display:block;font-size:13px;font-weight:400;color:#e6cfe6}.row[hidden]{display:none}.row:disabled{opacity:.5}
 .sw{flex:none;width:46px;height:28px;border-radius:14px;background:#2a0f31;border:2px solid #8b5c96;position:relative;transition:background .15s}
@@ -134,12 +141,13 @@ dialog h2{font-size:26px}
 /* map */
 .maphead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:14px 28px}
 .maphead p{max-width:62ch;color:var(--soft);margin-top:8px}
-#route{width:min(100%,300px);flex:none}
 #next{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 28px;margin:20px 0 8px;padding:18px 20px;border-radius:8px;background:var(--field);color:#fff;--act:#ffc933;--on-act:#24102b}
 #next>div{flex:1 1 300px}#next p{max-width:64ch;margin-top:5px}
-.level{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:20px 40px;padding:28px 0;border-bottom:2px solid var(--line)}
-.level header{display:flex;gap:14px;align-items:start}
-.level header p{margin-top:6px;color:var(--soft)}.level .won{color:var(--ink);font-weight:700}
+.level{display:grid;gap:18px;padding:28px 0;border-bottom:2px solid var(--line)}.lv{font-size:28px}
+.path{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:20px 40px}.path+.path{padding-top:18px;border-top:2px dashed var(--line)}
+.path h4{font:700 20px/1.15 "Zilla Slab",Rockwell,Georgia,serif;margin:0}
+.path header{display:flex;gap:14px;align-items:start}
+.path header p{margin-top:6px;color:var(--soft)}.path .won{color:var(--ink);font-weight:700}
 .rank{width:56px;height:56px;border-radius:6px;background:var(--dark);flex:none}.rank.b{background:var(--light)}
 .level ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));row-gap:18px}
 .level li{position:relative}
@@ -151,10 +159,11 @@ dialog h2{font-size:26px}
 .level li button{position:relative;z-index:1;width:100%;border:0;background:none;padding:0 4px;display:grid;justify-items:center;line-height:1.2;text-align:center}
 .level li b{font-size:15px;text-wrap:balance;background:var(--bg);padding:6px 4px 2px}
 .level li small{font-size:14px;background:var(--bg);padding:0 4px 3px}
-.tile{width:64px;height:64px;display:grid;place-items:center;border-radius:6px;background:var(--light);color:#3f1749;font:700 24px "Zilla Slab",Rockwell,Georgia,serif;border:3px solid transparent}
+.tile{position:relative;width:64px;height:64px;display:grid;place-items:center;border-radius:6px;background:var(--light);color:#3f1749;font:700 24px "Zilla Slab",Rockwell,Georgia,serif;border:3px solid transparent}
 .level li:nth-child(even) .tile{background:var(--dark);color:#fff}
 .tile .ico{width:32px;height:32px;stroke-width:3}.tile>svg:not(.ico){width:54px;height:54px}
 .level li.done .tile{background:#3f1749;color:#ffc933}
+.runs{position:absolute;right:-9px;top:-9px;font:700 12px/1 system-ui,sans-serif;background:#3f1749;color:#ffc933;border:2px solid var(--bg);border-radius:10px;padding:3px 5px;font-style:normal}
 .level li.due .tile{background:#fff;color:#b3261e;border-color:#b3261e}.level li.due small{color:light-dark(#a92318,#ff9d8f);font-weight:700}
 .level li.seen .tile{border-color:#ffc933}
 .level li.now .tile{background:#ffc933;border-color:#3f1749;box-shadow:0 0 0 3px #ffc933}.level li.now small{font-weight:700}
@@ -182,23 +191,14 @@ dialog h2{font-size:26px}
 .bar i{height:6px;border-radius:2px;background:var(--line)}
 .bar i.on{background:light-dark(#8d3f80,#ffc933)}
 .none{color:var(--soft);font-size:15px;padding-left:12px}
-.del{border:0;background:none;color:var(--soft);min-height:40px;padding:0;text-decoration:underline;font-size:14px}
 
-/* method and own lines */
-#how{background:#ffc933;color:#24102b;--act:#3f1749;--on-act:#fff}
-#how .cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,60px)}
-#how ol{margin:20px 0 0;padding:0;list-style:none;display:grid;gap:16px}
-#how li b{display:block;font:700 20px/1.2 "Zilla Slab",Rockwell,Georgia,serif}
-#how li{max-width:58ch}
-form{display:grid;gap:12px;margin-top:20px}
-form label{font-weight:700;display:grid;gap:4px}
-form input,form textarea,form select{width:100%;min-height:46px;padding:9px 12px;border:2px solid #3f1749;border-radius:6px;background:#fff;color:#24102b;font-weight:400}
-form select option{background:#fff;color:#24102b}
-form textarea{min-height:120px;resize:vertical}
-#said{min-height:24px;font-weight:700}
-#save{font-size:15px;margin-top:22px}
+/* instructions */
+#guide ol{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:16px}
+#guide li b{display:block;font:700 20px/1.2 "Zilla Slab",Rockwell,Georgia,serif}
+#guide li{max-width:62ch}
+#save{font-size:14px;color:#e6cfe6}
 
-@media(max-width:900px){.level{grid-template-columns:minmax(0,1fr);gap:16px}}
+@media(max-width:900px){.path{grid-template-columns:minmax(0,1fr);gap:16px}}
 /* phone: the board, the words and the buttons share one screen */
 @media(max-width:640px){
 #trainer{height:calc(100% + env(safe-area-inset-bottom,0px));min-height:540px;max-height:960px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));container-type:size}
@@ -211,8 +211,7 @@ form textarea{min-height:120px;resize:vertical}
 .open{grid-template-columns:84px minmax(0,1fr);grid-template-rows:none;gap:12px 16px}
 .open .mini{grid-row:auto}.open .idea,.rows{grid-column:1/-1}.open header{display:contents}.open h3{align-self:end}.open .first{grid-column:1/-1;margin:0}.open .idea{grid-template-columns:1fr}
 .rows li{grid-template-columns:1fr 1fr;padding:9px 0}.rows .nm{grid-column:1/-1}.none{align-self:center}
-#how .cols{grid-template-columns:minmax(0,1fr)}
-#route{width:100%}#toboard{display:block}.road{padding:4px 8px;gap:6px}#next .btn{width:100%}}
+#toboard{display:block}.road{padding:4px 8px;gap:6px}#next .btn{width:100%}}
 @media(max-width:640px) and (min-height:740px){#coach{font-size:18px}.head{font-size:22px}}
 @media(max-height:480px) and (min-width:641px){#top{display:none}#boardwrap{max-width:calc(100vh - 36px);min-width:0}#coach{min-height:120px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -238,7 +237,7 @@ form textarea{min-height:120px;resize:vertical}
     <div id="tools" role="group" aria-label="Lesson controls">
       <button class="sq2" id="prev" aria-label="Back" title="Back"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <button class="sq2 main" id="main" aria-label="Forward" title="Forward"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-      <button class="sq2" id="hint" aria-pressed="false" aria-label="Explain the position" title="Explain the position"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.7.600 1.100 1.300 1.100 2.200h5c0-.900.400-1.600 1.100-2.200A6 6 0 0 0 12 3z"/></svg></button>
+      <button class="sq2" id="hint" aria-pressed="false" aria-label="Hint" title="Hint" hidden><i id="hintn" aria-hidden="true"></i><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.7.600 1.100 1.300 1.100 2.200h5c0-.900.400-1.600 1.100-2.200A6 6 0 0 0 12 3z"/></svg></button>
       <button class="sq2" id="again" aria-label="Start this line again" title="Start this line again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/></svg></button>
       <button class="sq2" id="flip" aria-label="Turn the board" title="Turn the board"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V5M4.500 8.500L8 5l3.500 3.500M16 4v15M12.500 15.500L16 19l3.500-3.500"/></svg></button>
       <a class="sq2" id="lichess" target="_blank" rel="noopener" aria-label="Analyse this game on Lichess" title="Analyse this game on Lichess"><svg class="li" viewBox="0 0 50 50" aria-hidden="true"><path d="M38.956.5c-3.53.418-6.452.902-9.286 2.984C5.534 1.786-.692 18.533.68 29.364 3.493 50.214 31.918 55.785 41.329 41.7c-7.444 7.696-19.276 8.752-28.323 3.084C3.959 39.116-.506 27.392 4.683 17.567 9.873 7.742 18.996 4.535 29.03 6.405c2.43-1.418 5.225-3.22 7.655-3.187l-1.694 4.86 12.752 21.37c-.439 5.654-5.459 6.112-5.459 6.112-.574-1.47-1.634-2.942-4.842-6.036-3.207-3.094-17.465-10.177-15.788-16.207-2.001 6.967 10.311 14.152 14.04 17.663 3.73 3.51 5.426 6.04 5.795 6.756 0 0 9.392-2.504 7.838-8.927L37.4 7.171z"/></svg></a>
@@ -251,7 +250,6 @@ form textarea{min-height:120px;resize:vertical}
   <h2>Choose a lesson</h2>
   <label>Opening line<select id="pick"></select></label>
   <div id="setup">
-    <div class="seg" role="group" aria-label="Mode"><button data-mode="learn">Learn<small>Reasons and moves</small></button><button data-mode="drill">Train<small>You find the moves</small></button></div>
     <div id="moves" aria-label="Moves so far"></div>
     <div id="foot"><button id="forget">Forget my progress here</button></div>
   </div>
@@ -261,55 +259,51 @@ form textarea{min-height:120px;resize:vertical}
 <dialog id="side" aria-label="Menu"><div>
   <h2>Menu</h2>
   <button class="row" id="tomap"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="19" r="2"/><path d="M8 19h7.500a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H14M14 8V2.500l5.500 2.700z"/></svg><span>See the map</span></button>
+  <button class="row" id="tobrowse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H4zM20 5.500h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h6z"/></svg><span>Browse openings</span></button>
+  <button class="row" id="toguide"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.1"/></svg><span>Instructions</span></button>
   <button class="row" id="voice" role="switch" aria-checked="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.200a8.500 8.500 0 0 1 0 11.600"/></svg><span>Read aloud</span><i class="sw" aria-hidden="true"></i></button>
   <div id="speedbox" class="field"><b id="speed-h">Voice speed</b><div class="seg three" role="group" aria-labelledby="speed-h"><button data-speed="0.8">Slow</button><button data-speed="1">Normal</button><button data-speed="1.2">Fast</button></div></div>
   <label id="whobox" hidden>Voice<select id="who"></select></label>
   <p id="voicenote" role="status"></p>
   <button class="row" id="awake" role="switch" aria-checked="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg><span>Screen always on<small id="awakenote">While the trainer is open</small></span><i class="sw" aria-hidden="true"></i></button>
   <div id="install" hidden><button id="installbtn" hidden>Install as an app</button><p id="installtip"></p></div>
+  <p id="save" role="status">Progress is kept in this browser.</p>
   <button class="btn" id="sideclose">Back to the board</button>
 </div></dialog>
 
 <section class="band" id="map" aria-labelledby="map-h">
-  <div class="maphead"><div><h2 id="map-h">Your map</h2><p>Follow the squares from level to level. Each one is a lesson. A tick means you trained it without a mistake, and a loop means it is time to go back. You can start anywhere.</p></div>
-  <div class="seg" id="route" role="group" aria-label="Map for"><button data-route="w">As White</button><button data-route="b">As Black</button></div></div>
+  <div class="maphead"><div><h2 id="map-h">Your map</h2><p>Follow the squares from level to level, as White and as Black. Each one is a lesson. A number counts the times you trained it without a mistake, and a loop means it is time to go back. You can start anywhere.</p></div></div>
   <div id="next"></div>
   <div id="levels"></div>
   <button id="toboard">Back to the board</button>
 </section>
 
-<section class="band" id="lib">
-  <div id="head"><div><h2>Every opening, both sides</h2><p>Choose the colour you want to play. The bar fills each time you work a line out cleanly after a longer gap.</p></div>
+<dialog id="browse" class="sheet" aria-labelledby="browse-h"><div>
+  <div id="head"><div><h2 id="browse-h">Every opening, both sides</h2><p>Choose the colour you want to play. The bar fills each time you work a line out cleanly after a longer gap.</p></div>
   <input id="find" type="search" placeholder="Search openings" aria-label="Search openings"></div>
   <div id="list"></div>
-</section>
+  <button class="btn" data-close>Back to the board</button>
+</div></dialog>
 
-<section class="band" id="how">
-  <div class="cols">
-    <div>
-      <h2>How to think in the opening</h2>
-      <ol>
-        <li><b>Ask what the last move did</b>Every move attacks something, protects something, or opens a line. Find which, and you know what needs an answer.</li>
-        <li><b>Count</b>Compare attackers and protectors on a square. If the attackers are ahead, something has to change.</li>
-        <li><b>Prefer moves with two jobs</b>The best opening moves develop a piece and solve a problem at the same time.</li>
-        <li><b>Read the arrows</b>Red attacks. Blue protects or controls. Green shows where a piece can go. Tap any coloured words to see only that part on the board.</li>
-        <li><b>Learn, then train</b>Learn gives the reason for every move. Train gives nothing: you find the moves. Stuck? The light bulb explains the position, but never says the move. Lines you train without a mistake come back after 1, 3, 7, 16, 35 and 90 days.</li>
-        <li><b>Follow the map</b>Level 1 gives you the Italian as White, 1...e5 against 1.e4 and the Queen’s Gambit Declined against 1.d4. That is enough to start playing real games.</li>
-      </ol>
-    </div>
-    <div>
-      <h2>Add your own line</h2>
-      <form id="own">
-        <label>Name<input id="o-name" maxlength="60" placeholder="Sicilian Dragon, main line"></label>
-        <label>Start as<select id="o-side"><option value="w">White</option><option value="b">Black</option></select></label>
-        <label>Moves<textarea id="o-moves" placeholder="1. e4 c5 2. Nf3 d6 {Put a note in braces after any move} 3. d4 cxd4"></textarea></label>
-        <div><button class="btn">Add and learn it</button></div>
-        <p id="said" role="status"></p>
-      </form>
-    </div>
-  </div>
-  <p id="save" role="status">Progress is kept in this browser.</p>
-</section>
+<dialog id="guide" class="sheet" aria-labelledby="guide-h"><div>
+  <h2 id="guide-h">How to think in the opening</h2>
+  <ol>
+    <li><b>Ask what the last move did</b>Every move attacks something, protects something, or opens a line. Find which, and you know what needs an answer.</li>
+    <li><b>Count</b>Compare attackers and protectors on a square. If the attackers are ahead, something has to change.</li>
+    <li><b>Prefer moves with two jobs</b>The best opening moves develop a piece and solve a problem at the same time.</li>
+    <li><b>Read the arrows</b>Red attacks. Blue protects or controls. Green shows where a piece can go. Tap any coloured words to see only that part on the board.</li>
+    <li><b>Learn, then train</b>Every lesson starts with its idea. Learn gives the reason for every move, or skip to training, where you find the moves yourself. Stuck? The light bulb gives one hint at a time: what the last move did, what the position asks for, which piece to move, and where. The last two count as a miss. Lines you train without a mistake come back after 1, 3, 7, 16, 35 and 90 days.</li>
+    <li><b>Play both sides</b>Turn the board to play the same opening as the other colour. Back and forward step through every move, and each one is explained again.</li>
+    <li><b>Follow the map</b>Level 1 gives you the Italian as White, 1...e5 against 1.e4 and the Queen’s Gambit Declined against 1.d4. That is enough to start playing real games.</li>
+  </ol>
+  <button class="btn" data-close>Back to the board</button>
+</div></dialog>
+
+<dialog id="offer" aria-labelledby="offer-h"><div>
+  <h2 id="offer-h">Install as an app</h2>
+  <p id="offer-text"></p>
+  <div class="two"><button class="btn" id="offer-yes">Install</button><button id="offer-no">Not now</button></div>
+</div></dialog>
 
 <script src="rules.js"></script>
 <script src="openings.js"></script>

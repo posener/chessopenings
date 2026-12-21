@@ -5,7 +5,7 @@ Learn chess openings by understanding them, not by memorising them.
 **Open it:** https://posener.github.io/chessopenings/
 
 - **Learn** gives the problem in each position, the move that solves it, and the reason. Everything is drawn on the board and can be read aloud.
-- **Train** explains nothing: you find the moves. The light bulb explains the position without giving the move.
+- **Train** explains nothing: you find the moves. Every lesson can skip straight to training. Stuck? The light bulb gives one hint at a time: the opponent's last move, what the position asks for, which piece to move, and where.
 - 33 opening lines, each for White and for Black, set out on a map of levels. The trainer suggests what to learn next and when to go back to a line.
 - Lines you train without a mistake come back after 1, 3, 7, 16, 35 and 90 days.
 - Every position opens on Lichess for analysis.

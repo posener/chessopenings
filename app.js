@@ -24,7 +24,6 @@
   // ---------- lines ----------
   const notes = new Map(); // position + move -> {ask, why}; shared by every line that gets there
   let LINES = new Map(); // one entry for each line and colour, under the key its progress is stored by
-  let own = new Map(); // id -> {name, side, moves, gone, last}
   const other = c => (c === 'w' ? 'b' : 'w'), colour = c => (c === 'w' ? 'White' : 'Black');
 
   // Reads moves with {notes}, forgiving PGN headers, move numbers, variations and results.
@@ -57,13 +56,6 @@
       const { steps } = parse(l.moves);
       steps.forEach(x => { if (x.note) notes.set(x.k, x.note); });
       for (const side of 'wb') if (l.key[side]) LINES.set(l.key[side], { id: l.key[side], name: l.name, side, group: o.name, idea: o[side === 'w' ? 'white' : 'black'], plan: l.plan[side], steps, base: l });
-    }
-    for (const [id, l] of own) {
-      if (l.gone) continue;
-      const { steps } = parse(l.moves);
-      if (!steps?.length) continue;
-      const base = { id };
-      for (const side of [l.side, other(l.side)]) LINES.set(side === l.side ? id : id + '~' + side, { id: side === l.side ? id : id + '~' + side, name: l.name, side, group: 'Your own lines', steps, base, own: id });
     }
   }
   const noteOf = x => (x.note?.why || x.note?.ask ? x.note : notes.get(x.k)) || {};
@@ -108,9 +100,10 @@
   let prog = new Map(), store = null;
   const local = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('openings.' + k)); localStorage.setItem('openings.' + k, JSON.stringify(v)); } catch { return null; } };
   prog = new Map(Object.entries(local('progress') || {}));
-  own = new Map(Object.entries(local('own') || {}));
-  const keep = () => { local('progress', Object.fromEntries(prog)); local('own', Object.fromEntries(own)); };
+  const keep = () => local('progress', Object.fromEntries(prog));
   const dayStart = (plus = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + plus); return d.getTime(); };
+  // Runs without a mistake. Progress from before this was counted gives an estimate from its box.
+  const cleanRuns = p => p?.clean ?? (p?.won ? Math.max(1, p.box || 0) : 0);
   const isDue = id => { const p = prog.get(id); return !!p?.seen && p.due < dayStart(1); };
 
   // One write at a time for each document; the newest value wins.
@@ -121,7 +114,7 @@
     if (busy.has(key)) { busy.set(key, true); return; }
     busy.set(key, false);
     try {
-      await store[kind].col.doc(id).set((kind === 'prog' ? prog : own).get(id));
+      await store[kind].col.doc(id).set(prog.get(id));
       safe();
     } catch (e) {
       $('save').textContent = 'Saving to your account failed, so the latest progress is only in this browser.';
@@ -131,7 +124,7 @@
     if (more) push(kind, id);
   }
   function put(kind, id, value) {
-    (kind === 'prog' ? prog : own).set(id, { ...value, last: Date.now() });
+    prog.set(id, { ...value, last: Date.now() });
     keep();
     push(kind, id);
   }
@@ -141,10 +134,10 @@
     const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
     const me = await user?.id();
     if (!db || !me) return;
-    store = { prog: { col: db.collection('data/users/' + me) }, own: { col: db.collection('data/users/' + me + '/lists/own') } };
-    for (const kind of ['prog', 'own']) {
+    store = { prog: { col: db.collection('data/users/' + me) } };
+    for (const kind of ['prog']) {
       store[kind].col.onSnapshot(snap => {
-        const mine = kind === 'prog' ? prog : own, there = new Map(snap.docs.map(d => [d.id, d.data()]));
+        const mine = prog, there = new Map(snap.docs.map(d => [d.id, d.data()]));
         let changed = false;
         for (const [id, v] of there) if ((v.last || 0) > (mine.get(id)?.last || 0)) { mine.set(id, v); changed = true; }
         if (!snap.metadata.fromCache && !store[kind].ready) {
@@ -152,7 +145,7 @@
           for (const [id, v] of mine) if ((v.last || 0) > (there.get(id)?.last || 0)) push(kind, id);
           if (there.size) safe();
         }
-        if (changed) { keep(); if (kind === 'own') { build(); drawPick(); } learnt(); drawList(); drawTop(); if (S.phase === 'advice' && !S.at) suggest(); }
+        if (changed) { keep(); learnt(); drawList(); drawTop(); if (S.phase === 'advice' && !S.at) suggest(); }
       }, () => { store[kind].ready = false; $('save').textContent = 'Your account storage is not reachable, so progress is kept in this browser.'; });
     }
   }
@@ -169,9 +162,8 @@
   // phase: advice (what to do next), intro (the idea), ask (your problem to solve), why (your move explained),
   // opp (their move explained), wait, end (the plan from here).
   // at: moves played so far. view: the position on show while looking back, -1 for the live one.
-  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, lit: false, lights: 0, result: '' };
+  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, lights: 0, result: '' };
   const prefs = { voice: true, speed: 1, ...local('prefs') };
-  const heard = new Set(); // openings already introduced in this visit
   let timer = 0, beats = [], beat = -1, only = null;
   const line = () => LINES.get(S.id);
   const step = () => line().steps[S.at];
@@ -182,27 +174,26 @@
 
   function start(id, mode) {
     clearTimeout(timer);
-    Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, lit: false, lights: 0, result: '', phase: 'intro' });
+    Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, lights: 0, result: '', phase: 'intro' });
     const l = line();
-    if (mode === 'drill' || !l.idea || (heard.has(l.group + l.side) && heard.size)) return begin();
+    if (mode === 'drill') return begin();
     show();
   }
   function begin() {
-    heard.add(line().group + line().side);
     S.phase = mine() ? 'ask' : 'wait';
     show();
     if (S.phase === 'wait') timer = setTimeout(theirs, 500);
   }
   function advance(phase, quick) {
     const m = step().m;
-    Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, lit: false, sel: -1, msg: null, phase });
+    Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, hints: 0, sel: -1, msg: null, phase });
     show(quick ? null : m);
   }
   // The other side answers, or the line is over.
   function theirs() {
     clearTimeout(timer);
     if (!step()) return finish();
-    if (S.mode === 'drill' && !line().steps[S.at + 1]) { const m = step().m; Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, lit: false, sel: -1, msg: null, phase: 'wait' }); return finish(m); }
+    if (S.mode === 'drill' && !line().steps[S.at + 1]) { const m = step().m; Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, hints: 0, sel: -1, msg: null, phase: 'wait' }); return finish(m); }
     const skip = S.mode === 'drill' || (known.has(line().side + step().k) && !prog.get(S.id)?.told);
     advance(skip && line().steps[S.at + 1] ? 'ask' : 'opp');
   }
@@ -236,7 +227,7 @@
       // Training explains nothing: it only says the move is not this line's.
       if (!twin) slip();
       // What is said stays the same for every move, so it can be recorded; the screen names the move.
-      const bulb = S.lit || !noteOf(x).ask ? '' : ' The light bulb explains the position.';
+      const bulb = S.hints < hints().length ? ' The light bulb gives a hint.' : '';
       S.msg = twin ? { text: `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.`, say: 'A good move, but it belongs to another lesson. This line plays something else.' }
         : { text: `${words} is not this line’s move. Try again.${bulb}`, say: `That is not this line’s move. Try again.${bulb}` };
     } else if (twin) S.msg = { text: `${words} is a good move too. It belongs to another lesson: ${twin.name}. Look for a different one here.`, say: 'A good move too, but it belongs to another lesson. Look for a different one here.' };
@@ -260,19 +251,30 @@
     if (!S.missed.includes(S.at)) { S.slips++; S.missed.push(S.at); }
     S.tries++;
   }
-  // The light bulb: explains the position, never the move. It does not count as a miss.
-  function hint() {
-    if (!S.lit) { S.lit = true; S.lights++; S.msg = null; return show(); }
-    clearTimeout(timer);
-    narrate(true);
+  // The light bulb gives one more hint each time: what their last move did, what the position asks for,
+  // which piece to move, and where. The last two give the move away, so they count as a miss.
+  function hints() {
+    const l = line(), x = step(), last = l.steps[S.at - 1], n = noteOf(x), out = [];
+    const why = last && last.by !== l.side ? noteOf(last).why : '';
+    if (why) out.push({ beats: [sayOnly(`${colour(other(l.side))} played ${last.words.toLowerCase()}.`), ...fromText(why)] });
+    if (n.ask) out.push({ beats: fromText(n.ask) });
+    const p = x.before.board[x.m.from].toLowerCase(), from = R.name(x.m.from), to = R.name(x.m.to), castle = p === 'k' && Math.abs(x.m.to - x.m.from) === 2;
+    out.push({ gives: 1, beats: fromText(`<Move the ${NAMES[p]} on ${from}:@${from}>.`) });
+    out.push({ gives: 2, beats: fromText(castle ? `<Castle ${x.m.to > x.m.from ? 'short' : 'long'}:@${to}>.` : `<Move it to ${to}:@${to}>.`) });
+    out.forEach(h => { const b = h.beats.find(b => !b.silent); if (b) b.brk = true; }); // each hint on a line of its own
+    return out;
   }
-  // After three wrong tries the move itself can be shown.
-  function reveal() {
-    slip();
-    S.show = 2;
-    S.msg = { text: `This line plays ${step().words.toLowerCase()}.` };
+  function hint() {
+    const all = hints();
+    clearTimeout(timer);
+    if (S.hints >= all.length) return narrate(true, true); // every hint is out: hear them again
+    if (!S.hints) S.lights++;
+    const h = all[S.hints++];
+    if (h.gives) { slip(); S.show = h.gives; }
+    S.msg = null;
     show();
   }
+
   function finish(moved) {
     if (S.phase === 'end') return;
     S.phase = 'end';
@@ -291,7 +293,7 @@
         to = Math.max(1, S.slips > 1 ? box - 2 : box - 1);
         due = dayStart(DAYS[to]);
       }
-      put('prog', S.id, { box: to, due, runs: (p?.runs || 0) + 1, miss, seen: true, told: !!p?.told, bad: S.slips, won: !S.slips || !!p?.won });
+      put('prog', S.id, { box: to, due, runs: (p?.runs || 0) + 1, clean: cleanRuns(p) + (S.slips ? 0 : 1), miss, seen: true, told: !!p?.told, bad: S.slips, won: !S.slips || !!p?.won });
       const d = Math.round((due - dayStart()) / 864e5);
       S.result = `Back ${when(d)}`;
     }
@@ -366,21 +368,23 @@
       const a = advice(S.at > 0);
       return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'See the map']] };
     }
-    if (S.phase === 'intro') return { ...out, acts: [['next', 'Start']], head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
+    if (S.phase === 'intro') return { ...out, acts: prog.get(l.id)?.told ? [['train', 'Skip to training'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to training']], head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
     if (S.phase === 'wait') return { ...out, head: S.at && last.by === l.side ? `Yes. ${last.words}` : `You play ${you}`, beats: S.at && last.by === l.side && S.mode === 'learn' ? fromText(noteOf(last).why) : [], quiet: true };
     if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, beats: [...fromText(noteOf(last).why || 'There is no note for this move.'), ...(fork(l, S.at - 1) || [])] };
     if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...fromText(noteOf(last).why), ...(fork(l, S.at - 1) || [])] };
     if (S.phase === 'ask') {
       const n = noteOf(x), from = last && last.by !== l.side && (S.mode === 'drill' || known.has(l.side + last.k)) ? `${they} played ${last.words.toLowerCase()}.` : '';
-      const train = S.mode === 'drill', told = train ? (S.lit ? fromText(n.ask) : []) : fromText(n.ask);
-      const b = [...(from && !(train && S.lit) ? [sayOnly(from)] : []), ...told];
-      out.head = train ? 'Your move' : `Your move as ${you}`;
-      out.sub = train ? `Train, as ${you}` : '';
       out.was = from;
-      out.reveal = train && S.tries >= 3 && S.show < 2;
-      if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
-      if (!train) { out.tail = `<p class="so"><span>${esc(x.words)}</span></p>`; b.push(sayOnly(`So, ${x.words.toLowerCase()}.`)); }
-      return { ...out, beats: b };
+      if (S.mode === 'drill') {
+        // Training shows only the hints asked for; the newest one is the one read out.
+        const given = hints().slice(0, S.hints), told = given.flatMap(h => h.beats);
+        Object.assign(out, { head: 'Your move', sub: `Train, as ${you}`, from: given.length ? told.length - given.at(-1).beats.length : 0 });
+        if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
+        return { ...out, beats: told.length ? told : from ? [sayOnly(from)] : [] };
+      }
+      out.head = `Your move as ${you}`;
+      if (S.msg) return { ...out, beats: fromText(n.ask), msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
+      return { ...out, tail: `<p class="so"><span>${esc(x.words)}</span></p>`, beats: [...(from ? [sayOnly(from)] : []), ...fromText(n.ask), sayOnly(`So, ${x.words.toLowerCase()}.`)] };
     }
     const plan = fromText(l.plan);
     if (S.mode === 'learn') return { ...out, head: 'Your plan from here', beats: plan, acts: [['next', 'What next?']] };
@@ -396,13 +400,13 @@
     narrate();
   }
   // Reads the current part. In a lesson the voice also moves on by itself.
-  function narrate(asked) {
-    const t = script(), list = t.speak || beats;
+  function narrate(asked, all) {
+    const t = script(), from = t.speak || all ? 0 : t.from || 0, list = (t.speak || beats).slice(from);
     if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) return Voice.stop();
     if (!Voice.touched && !asked) return;
     const here = JSON.stringify([S.id, S.at, S.phase, S.view]);
     Voice.say(list.map(b => b.say), {
-      line: i => { beat = t.speak ? -1 : i; drawBeat(); },
+      line: i => { beat = t.speak ? -1 : i + from; drawBeat(); },
       fail: () => { beat = -1; drawBeat(); },
       done: () => {
         beat = -1;
@@ -485,9 +489,9 @@
   function drawCoach(short) {
     const t = script(), acts = t.acts || [];
     beats = short ? t.beats.slice(0, -1) : t.beats;
-    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
+    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true);
-    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg || t.reveal ? `<p class="bad">${t.msg ? esc(t.msg.text) : ''}${t.reveal ? ` <button class="more" data-act="reveal">Show the move</button>` : ''}</p>` : ''}${t.tail}${acts.length ? `<div id="acts">${acts.map(([a, n], i) => `<button data-act="${a}"${i ? '' : ' class="first"'}>${n}</button>`).join('')}</div>` : ''}`;
+    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.tail}${acts.length ? `<div id="acts">${acts.map(([a, n], i) => `<button data-act="${a}"${i ? '' : ' class="first"'}>${n}</button>`).join('')}</div>` : ''}`;
     $('coach').scrollTop = 0;
     // Keep the words on the screen: a little smaller before they have to scroll.
     $('coach').style.fontSize = '';
@@ -508,12 +512,16 @@
     $('l-name').textContent = label(l);
     $('l-sub').textContent = as(l).replace(' as', '') + (now ? `. ${now.name}` : '');
     { const t = `Turn the board: play this opening as ${colour(other(l.side))}`; $('flip').title = t; $('flip').setAttribute('aria-label', t); }
-    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === S.mode));
     $('moves').innerHTML = l.steps.slice(0, S.at).map((x, i) => `${road(l, i + 1)?.at === i ? `<em>${esc(road(l, i + 1).name)}</em>` : ''}<span>${i % 2 ? '' : `<b>${(i >> 1) + 1}.</b>`}<button data-ply="${i + 1}" aria-current="${n === i + 1}">${esc(x.san)}</button></span>`).join('');
     $('prev').disabled = n === 0;
     $('main').disabled = live() && S.phase === 'ask' && S.mode === 'drill';
-    $('hint').disabled = !(live() && S.phase === 'ask' && S.mode === 'drill' && noteOf(step()).ask);
-    $('hint').setAttribute('aria-pressed', S.lit && !$('hint').disabled);
+    // The light bulb is for training only.
+    const asking = live() && S.phase === 'ask' && mine(), total = asking ? hints().length : 0;
+    $('hint').hidden = S.mode !== 'drill';
+    $('hint').disabled = !asking;
+    $('hint').setAttribute('aria-pressed', asking && S.hints > 0);
+    $('hintn').textContent = asking && S.hints ? `${S.hints}/${total}` : '';
+    { const t = !asking ? 'Hint' : S.hints < total ? `Hint ${S.hints + 1} of ${total}` : 'Hear the hints again'; $('hint').title = t; $('hint').setAttribute('aria-label', t); }
     $('forget').hidden = !prog.get(S.id)?.seen;
     // The same game, from the same side, at the move on show.
     const played = l.steps.slice(0, S.at).map(x => x.san.replace(/[+#]/g, '')).join('_');
@@ -527,25 +535,27 @@
   }
 
   // ---------- map ----------
-  let route = '', cols = 0;
-  const LOOP = '<svg class="ico" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/></svg>', TICK = '<svg class="ico" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+  // Each level shows the path as White, and below it the path as Black.
+  let cols = 0;
+  const LOOP = '<svg class="ico" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/></svg>';
   const wide = () => Math.max(3, Math.min(6, Math.floor(($('levels').clientWidth - (matchMedia('(min-width:901px)').matches ? 340 : 0)) / 128)));
   function drawMap(a = advice()) {
-    const c = route || a.l.side;
     cols = wide();
-    document.querySelectorAll('[data-route]').forEach(b => b.setAttribute('aria-pressed', b.dataset.route === c));
     $('next').innerHTML = `<div><h3>${esc(a.title)}</h3><p>${a.rest ? '' : esc(as(a.l)) + '. '}${esc(a.why)}</p></div><button class="btn">${esc(a.go)}</button>`;
-    $('levels').innerHTML = Course.LEVELS.map((v, n) => {
-      const { name, why, steps } = v[c], piece = ref(c === 'w' ? 'PNBRQ'[n] : 'pnbrq'[n]), won = steps.filter(([id]) => prog.get(id)?.won).length;
-      return `<section class="level"><header><svg class="rank ${c}" viewBox="0 0 1 1" aria-hidden="true"><use href="${piece}" width="1" height="1"/></svg><div><h3>Level ${n + 1}: ${esc(name)}</h3><p>${esc(why)}</p><p class="won">${won} of ${steps.length} trained</p></div></header>
+    $('levels').innerHTML = Course.LEVELS.map((v, n) => `<section class="level"><h3 class="lv">Level ${n + 1}</h3>${[...'wb'].map(c => path(v[c], n, c, a)).join('')}</section>`).join('');
+  }
+  function path({ name, why, steps }, n, c, a) {
+    const piece = ref(c === 'w' ? 'PNBRQ'[n] : 'pnbrq'[n]), won = steps.filter(([id]) => prog.get(id)?.won).length;
+    return `<div class="path"><header><svg class="rank ${c}" viewBox="0 0 1 1" aria-hidden="true"><use href="${piece}" width="1" height="1"/></svg><div><h4>As ${colour(c)}: ${esc(name)}</h4><p>${esc(why)}</p><p class="won">${won} of ${steps.length} trained</p></div></header>
       <ol style="--cols:${cols}">${steps.map(([id, text], k) => {
-        const p = prog.get(id), row = Math.floor(k / cols), at = k % cols, end = k === steps.length - 1;
+        const p = prog.get(id), row = Math.floor(k / cols), at = k % cols, end = k === steps.length - 1, runs = cleanRuns(p);
         const state = a.l.id === id && !a.rest ? 'now' : p?.seen && isDue(id) ? 'due' : p?.won ? 'done' : p?.seen ? 'seen' : 'new';
         const note = { now: a.back ? 'Go back here' : 'Next', due: 'Go back here', done: '', seen: 'Almost there', new: '' }[state];
         const turn = end ? '' : at === cols - 1 ? ' down' : row % 2 ? ' left' : ' right';
-        return `<li class="${state}${turn}${p?.won ? ' past' : ''}" style="grid-row:${row + 1};grid-column:${row % 2 ? cols - at : at + 1}"><button data-id="${esc(id)}" aria-label="${esc(text)}, as ${colour(c)}. ${note || (state === 'done' ? 'Trained' : 'Not started')}"><span class="tile">${state === 'now' ? `<svg viewBox="0 0 1 1"><use href="${piece}" width="1" height="1"/></svg>` : state === 'due' ? LOOP : state === 'done' ? TICK : k + 1}</span><b>${esc(text)}</b>${note ? `<small>${note}</small>` : ''}</button></li>`;
-      }).join('')}</ol></section>`;
-    }).join('');
+        const said = runs ? `Trained ${runs === 1 ? 'once' : runs + ' times'} without a mistake` : 'Not trained without a mistake yet';
+        const tile = state === 'now' ? `<svg viewBox="0 0 1 1"><use href="${piece}" width="1" height="1"/></svg>` : state === 'due' ? LOOP : state === 'done' ? `${runs}×` : k + 1;
+        return `<li class="${state}${turn}${p?.won ? ' past' : ''}" style="grid-row:${row + 1};grid-column:${row % 2 ? cols - at : at + 1}"><button data-id="${esc(id)}" aria-label="${esc(text)}, as ${colour(c)}. ${note ? note + '. ' : ''}${said}."><span class="tile">${tile}${runs && state !== 'done' ? `<i class="runs">${runs}×</i>` : ''}</span><b>${esc(text)}</b>${note ? `<small>${note}</small>` : ''}</button></li>`;
+      }).join('')}</ol></div>`;
   }
   function drawVoice(sound) {
     $('voice').hidden = Voice.drawn;
@@ -584,11 +594,11 @@
     const html = [...g].map(([name, m]) => {
       const o = OPENINGS.find(x => x.name === name), hits = [...m.values()].filter(ls => !q || `${name} ${ls[0].name} ${o?.first || ''}`.toLowerCase().includes(q));
       if (!hits.length) return '';
-      return `<article class="open">${mini([...m.values()][0][0])}<header><h3>${esc(name)}</h3><p class="first">${esc(o?.first || 'Added by you')}</p>${o ? `<div class="idea"><p><b>White’s idea.</b> ${esc(o.white)}</p><p><b>Black’s idea.</b> ${esc(o.black)}</p></div>` : ''}</header>
+      return `<article class="open">${mini([...m.values()][0][0])}<header><h3>${esc(name)}</h3><p class="first">${esc(o?.first || '')}</p>${o ? `<div class="idea"><p><b>White’s idea.</b> ${esc(o.white)}</p><p><b>Black’s idea.</b> ${esc(o.black)}</p></div>` : ''}</header>
       <ul class="rows">${hits.map(ls => {
         const w = ls.find(l => l.side === 'w'), b = ls.find(l => l.side === 'b');
         const miss = ls.flatMap(l => Object.entries(prog.get(l.id)?.miss || {}).filter(([i]) => l.steps[i]).map(([i, n]) => [n, number(+i) + l.steps[i].san])).sort((x, y) => y[0] - x[0])[0];
-        return `<li><div class="nm">${esc(ls[0].name)}${miss ? `<small>You tend to miss ${esc(miss[1])}</small>` : ''}${ls[0].own ? `<br><button class="del" data-del="${esc(ls[0].own)}">Remove</button>` : ''}</div>${go(w) || '<span class="none">Black only</span>'}${go(b) || '<span class="none">White only</span>'}</li>`;
+        return `<li><div class="nm">${esc(ls[0].name)}${miss ? `<small>You tend to miss ${esc(miss[1])}</small>` : ''}</div>${go(w) || '<span class="none">Black only</span>'}${go(b) || '<span class="none">White only</span>'}</li>`;
       }).join('')}</ul></article>`;
     }).join('');
     $('list').innerHTML = html || '<p>No opening matches that search.</p>';
@@ -668,9 +678,9 @@
   $('coach').onclick = e => {
     const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
     if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
-    if (a === 'say') { clearTimeout(timer); only = null; narrate(true); }
+    if (a === 'say') { clearTimeout(timer); only = null; narrate(true, true); }
     if (a === 'next') next();
-    if (a === 'reveal') reveal();
+    if (a === 'train') start(S.id, 'drill');
     if (a === 'map') $('map').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
   };
 
@@ -691,9 +701,8 @@
   $('line').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); menu.showModal(); };
   $('close').onclick = shut;
   menu.onclick = e => { if (e.target === menu) shut(); };
-  const open = id => { shut(); start(id, prog.get(id)?.told ? 'drill' : 'learn'); };
+  const open = id => { shut(); start(id, 'learn'); };
   $('pick').onchange = e => open(e.target.value);
-  document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { shut(); start(S.id, b.dataset.mode); }; });
   $('again').onclick = () => start(S.id, S.mode);
   // Turning the board plays the same opening from the other side: the same line where there is one,
   // else the one that shares the most moves. Turning it back returns to the line you came from.
@@ -716,14 +725,21 @@
   let away = false;
   $('more').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); side.showModal(); };
   $('sideclose').onclick = () => side.close();
-  side.onclick = e => { if (e.clientX > side.getBoundingClientRect().right) side.close(); };
-  side.addEventListener('close', () => {
-    if (away) return void (away = false);
-    if (live() && S.phase === 'wait') timer = setTimeout(theirs, 500); else narrate();
-  });
+  const outside = (e, d) => { const b = d.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
+  const resume = () => { if (away) return void (away = false); if (live() && S.phase === 'wait') timer = setTimeout(theirs, 500); else narrate(); };
+  side.onclick = e => { if (outside(e, side)) side.close(); };
+  side.addEventListener('close', resume);
+  // The opening list and the instructions open from the menu, over the board.
+  const browse = $('browse'), guide = $('guide');
+  const fromMenu = d => { away = true; side.close(); d.showModal(); d.scrollTop = 0; };
+  $('tobrowse').onclick = () => { $('find').value = ''; drawList(); fromMenu(browse); };
+  $('toguide').onclick = () => fromMenu(guide);
+  for (const d of [browse, guide]) {
+    d.addEventListener('click', e => { if (e.target.closest('[data-close]') || outside(e, d)) d.close(); });
+    d.addEventListener('close', resume);
+  }
   $('tomap').onclick = () => { away = true; side.close(); clearTimeout(timer); Voice.stop(); $('map').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
   $('toboard').onclick = () => $('trainer').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
-  $('route').onclick = e => { const b = e.target.closest('[data-route]'); if (b) { route = b.dataset.route; drawMap(); } };
   $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { open(b.dataset.id); $('trainer').scrollIntoView(); } };
   addEventListener('resize', () => { if (wide() !== cols) drawMap(); });
   $('moves').onclick = e => { const b = e.target.closest('[data-ply]'); if (b) { shut(); look(+b.dataset.ply); } };
@@ -747,42 +763,17 @@
   });
   $('find').oninput = drawList;
   $('list').onclick = e => {
-    const del = e.target.closest('[data-del]'), row = e.target.closest('[data-id]');
-    if (del) return sure(del, 'Tap again', () => {
-      const id = del.dataset.del;
-      put('own', id, { ...own.get(id), gone: true });
-      const here = line().own === id;
-      build();
-      learnt();
-      if (here) { S.id = 'it-quiet'; start('it-quiet', 'learn'); }
-      drawPick();
-      drawList();
-      drawTop();
-    });
-    if (row) { open(row.dataset.id); $('trainer').scrollIntoView(); }
-  };
-  $('own').onsubmit = e => {
-    e.preventDefault();
-    const moves = $('o-moves').value, side = $('o-side').value, name = $('o-name').value.trim();
-    const { steps, error } = parse(moves), said = t => { $('said').textContent = t; };
-    if (!name) return said('Give the line a name.');
-    if (error) return said(error);
-    if (steps.length < 2) return said('Enter at least one move for each side.');
-    const id = 'own-' + Date.now().toString(36);
-    put('own', id, { name, side, moves });
-    build();
-    drawPick();
-    drawList();
-    drawTop();
-    e.target.reset();
-    said(`Added ${name}.`);
-    start(id, 'learn');
+    const row = e.target.closest('[data-id]');
+    if (!row) return;
+    away = true;
+    browse.close();
+    open(row.dataset.id);
     $('trainer').scrollIntoView();
   };
 
   // ---------- start ----------
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ S: { ...S, sel: -1 }, form: ['o-name', 'o-side', 'o-moves', 'find'].map(i => $(i).value) }));
+  hot?.snapshot?.(() => ({ S: { ...S, sel: -1 }, form: ['find'].map(i => $(i).value) }));
   const boot = was => {
     build();
     learnt();
@@ -791,7 +782,7 @@
     Voice.choose(prefs.who || '');
     Voice.speed(prefs.speed);
     Voice.onChange(drawVoice);
-    if (was?.form) ['o-name', 'o-side', 'o-moves', 'find'].forEach((i, k) => { $(i).value = was.form[k]; });
+    if (was?.form) ['find'].forEach((i, k) => { $(i).value = was.form[k] ?? ''; });
     if (was?.S?.phase && LINES.has(was.S.id) && was.S.at <= LINES.get(was.S.id).steps.length) { Object.assign(S, was.S); draw(); if (S.phase === 'wait') timer = setTimeout(theirs, 600); }
     else {
       suggest();
@@ -815,16 +806,32 @@
     $('installbtn').hidden = !offer;
     $('installtip').textContent = offer ? 'It then opens from your home screen, full screen, and works offline.' : 'To install it, tap Share, then Add to Home Screen. It then opens full screen and works offline.';
   }
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; drawInstall(); });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; drawInstall(); setTimeout(offerOnce, 1500); });
   addEventListener('appinstalled', () => { offer = null; drawInstall(); });
-  $('installbtn').onclick = async () => {
+  const install = async () => {
     if (!offer) return;
     offer.prompt();
     await offer.userChoice.catch(() => {});
     offer = null;
     drawInstall();
   };
+  $('installbtn').onclick = install;
   drawInstall();
+  // The first time installing is possible, a sheet from the bottom offers it. Only once.
+  const sheet = $('offer');
+  function offerOnce() {
+    if (local('offered') || framed || installed() || (!offer && !apple)) return;
+    if (document.querySelector('dialog[open]')) return void setTimeout(offerOnce, 5000);
+    local('offered', true);
+    $('offer-text').textContent = offer ? 'It opens from your home screen, full screen, and works offline.' : 'Tap Share, then Add to Home Screen. It then opens full screen and works offline.';
+    $('offer-yes').textContent = offer ? 'Install' : 'Got it';
+    $('offer-no').hidden = !offer;
+    sheet.showModal();
+  }
+  $('offer-yes').onclick = () => { sheet.close(); install(); };
+  $('offer-no').onclick = () => sheet.close();
+  sheet.onclick = e => { if (outside(e, sheet)) sheet.close(); };
+  if (apple) setTimeout(offerOnce, 2500);
 
   // ---------- screen always on ----------
   // The browser lets go of the lock whenever the page is hidden, so it is asked again when the page comes back.
