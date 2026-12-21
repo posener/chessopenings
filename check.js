@@ -23,6 +23,8 @@ for (const o of OPENINGS) for (const l of o.lines) {
   const id = l.key.w || l.key.b; lines++;
   for (const c of 'wb') if (l.key[c]) { if (keys.has(l.key[c])) say('duplicate key', l.key[c]); keys.add(l.key[c]); if (!l.plan[c]) say('no plan', id, c); }
   let s = R.load(), prev = null;
+  // The app's reader takes ; as the start of a comment and [ ] as a tag, so notes must not use them.
+  if (/[;\[\]]/.test(l.moves)) say('no ; [ or ] in notes', id, (l.moves.match(/.{0,40}[;\[\]].{0,20}/) || [''])[0]);
   for (const t of l.moves.match(/\{[^}]*\}|[^\s{}]+/g)) {
     if (t[0] === '{') {
       if (notes.has(prev.k)) say('two notes', id, prev.san, 'and', notes.get(prev.k));

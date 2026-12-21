@@ -681,7 +681,7 @@
     if (a === 'say') { clearTimeout(timer); only = null; narrate(true, true); }
     if (a === 'next') next();
     if (a === 'train') start(S.id, 'drill');
-    if (a === 'map') $('map').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
+    if (a === 'map') { away = true; showMap(); }
   };
 
   $('coach').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.mk')) e.target.click(); };
@@ -724,7 +724,7 @@
     open(to.id);
   };
   $('review').onclick = () => follow(advice());
-  $('next').onclick = e => { if (e.target.closest('button')) follow(advice()); };
+  $('next').onclick = e => { if (e.target.closest('button')) { away = true; mapd.close(); follow(advice()); } };
   // The side menu. The lesson pauses while it is open and goes on where it was when it closes.
   const side = $('side');
   let away = false;
@@ -735,18 +735,19 @@
   side.onclick = e => { if (e.target.closest('[data-close]') || outside(e, side)) side.close(); };
   side.addEventListener('close', resume);
   // The opening list and the instructions open from the menu, over the board.
-  const browse = $('browse'), guide = $('guide');
+  const browse = $('browse'), guide = $('guide'), mapd = $('map');
+  // The map is drawn as it opens, so its rows fit the dialog's width.
+  const showMap = () => { clearTimeout(timer); Voice.stop(); mapd.showModal(); mapd.scrollTop = 0; drawMap(); };
   const fromMenu = d => { away = true; side.close(); d.showModal(); d.scrollTop = 0; };
   $('tobrowse').onclick = () => { $('find').value = ''; drawList(); fromMenu(browse); };
   $('toguide').onclick = () => fromMenu(guide);
-  for (const d of [browse, guide]) {
+  for (const d of [browse, guide, mapd]) {
     d.addEventListener('click', e => { if (e.target.closest('[data-close]') || outside(e, d)) d.close(); });
     d.addEventListener('close', resume);
   }
-  $('tomap').onclick = () => { away = true; side.close(); clearTimeout(timer); Voice.stop(); $('map').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
-  $('toboard').onclick = () => $('trainer').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
-  $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { open(b.dataset.id); $('trainer').scrollIntoView(); } };
-  addEventListener('resize', () => { if (wide() !== cols) drawMap(); });
+  $('tomap').onclick = () => { away = true; side.close(); showMap(); };
+  $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { away = true; mapd.close(); open(b.dataset.id); $('trainer').scrollIntoView(); } };
+  addEventListener('resize', () => { if (mapd.open && wide() !== cols) drawMap(); });
   $('moves').onclick = e => { const b = e.target.closest('[data-ply]'); if (b) { shut(); look(+b.dataset.ply); } };
   // Two clicks for anything that loses data.
   const sure = (b, text, act) => {
