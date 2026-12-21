@@ -169,7 +169,7 @@
   // phase: advice (what to do next), intro (the idea), ask (your problem to solve), why (your move explained),
   // opp (their move explained), wait, end (the plan from here).
   // at: moves played so far. view: the position on show while looking back, -1 for the live one.
-  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, phase: 'advice', slips: 0, tries: 0, missed: [], flip: false, msg: null, sel: -1, show: 0, lit: false, lights: 0, result: '' };
+  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, lit: false, lights: 0, result: '' };
   const prefs = { voice: true, speed: 1, ...local('prefs') };
   const heard = new Set(); // openings already introduced in this visit
   let timer = 0, beats = [], beat = -1, only = null;
@@ -182,7 +182,7 @@
 
   function start(id, mode) {
     clearTimeout(timer);
-    Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, lit: false, lights: 0, flip: false, result: '', phase: 'intro' });
+    Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, lit: false, lights: 0, result: '', phase: 'intro' });
     const l = line();
     if (mode === 'drill' || !l.idea || (heard.has(l.group + l.side) && heard.size)) return begin();
     show();
@@ -413,7 +413,7 @@
   }
 
   // ---------- drawing ----------
-  const flipped = () => (line().side === 'b') !== S.flip;
+  const flipped = () => line().side === 'b';
   const place = i => { const [c, r] = [i % 8, i >> 3]; return flipped() ? [7 - c, 7 - r] : [c, r]; };
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -507,7 +507,7 @@
     const now = road(l, n);
     $('l-name').textContent = label(l);
     $('l-sub').textContent = as(l).replace(' as', '') + (now ? `. ${now.name}` : '');
-    document.querySelectorAll('[data-side]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.side === l.side); });
+    { const t = `Turn the board: play this opening as ${colour(other(l.side))}`; $('flip').title = t; $('flip').setAttribute('aria-label', t); }
     document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === S.mode));
     $('moves').innerHTML = l.steps.slice(0, S.at).map((x, i) => `${road(l, i + 1)?.at === i ? `<em>${esc(road(l, i + 1).name)}</em>` : ''}<span>${i % 2 ? '' : `<b>${(i >> 1) + 1}.</b>`}<button data-ply="${i + 1}" aria-current="${n === i + 1}">${esc(x.san)}</button></span>`).join('');
     $('prev').disabled = n === 0;
@@ -694,15 +694,21 @@
   const open = id => { shut(); start(id, prog.get(id)?.told ? 'drill' : 'learn'); };
   $('pick').onchange = e => open(e.target.value);
   document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { shut(); start(S.id, b.dataset.mode); }; });
-  document.querySelectorAll('[data-side]').forEach(b => { b.onclick = () => {
-    const l = line();
-    if (b.dataset.side === l.side) return shut();
-    // A trap works for one side only, so the other side gets the main line of the same opening.
-    const to = twinOf(l) || [...LINES.values()].find(x => x.group === l.group && x.side !== l.side && x.steps[3]?.path === l.steps[3]?.path) || [...LINES.values()].find(x => x.group === l.group && x.side !== l.side);
-    if (to) open(to.id);
-  }; });
   $('again').onclick = () => start(S.id, S.mode);
-  $('flip').onclick = () => { S.flip = !S.flip; draw(); };
+  // Turning the board plays the same opening from the other side: the same line where there is one,
+  // else the one that shares the most moves. Turning it back returns to the line you came from.
+  let turned = null;
+  const counterpart = l => {
+    if (turned?.to === l.id && LINES.has(turned.from)) return LINES.get(turned.from);
+    const shared = x => { let k = 0; while (l.steps[k] && l.steps[k].path === x.steps[k]?.path) k++; return k; };
+    return twinOf(l) || [...LINES.values()].filter(x => x.group === l.group && x.side !== l.side).sort((a, b) => shared(b) - shared(a))[0];
+  };
+  $('flip').onclick = () => {
+    const l = line(), to = counterpart(l);
+    if (!to) return;
+    turned = { from: l.id, to: to.id };
+    open(to.id);
+  };
   $('review').onclick = () => follow(advice());
   $('next').onclick = e => { if (e.target.closest('button')) follow(advice()); };
   // The side menu. The lesson pauses while it is open and goes on where it was when it closes.
