@@ -109,7 +109,7 @@
   // ---------- signing in and syncing ----------
   // Signed in with Google, progress also lives on the sync server (sync/ in this repository), so every device
   // gets it. Each lesson's record carries `last`, the time it changed: the newer record wins, here and there.
-  const SYNC = local('server') || 'https://chessopenings-sync.xctask.workers.dev'; // a test server can stand in
+  const SYNC = local('server') || 'https://chess.chess-e72.workers.dev'; // a test server can stand in
   const GOOGLE = '174645412629-a0ultq32fe8qcrdcq4rod5h15f8oc5n2.apps.googleusercontent.com'; // the Google sign-in client's ID: public, like on every page with a Google button
   let account = local('account'), syncing = null, syncAgain = false, synced = 0, syncTimer = 0, gsi = null;
   // The installed app signs in on Google's own page, and the server sends it back with the token in the address.
