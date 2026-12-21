@@ -406,9 +406,8 @@
   function advice(done) {
     const l = line();
     if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now train it', why: 'You have heard why each move is played. Now play the line yourself, with no help. Finding the moves on your own is what makes them stick.', go: 'Train' };
-    if (done && S.slips) return S.slips > 2 || often(l)
-      ? { l, mode: 'learn', title: 'Hear this one again', why: 'Go through the reasons once more before you move on. Then the moves will follow from them.', go: 'Learn it again' }
-      : { l, mode: 'drill', title: 'One more try', why: 'One more run. Find every move, and you are ready for the next line.', go: 'Train again' };
+    // After a run with mistakes the screen offers both, with no words: this picks the highlighted one, which Forward follows.
+    if (done && S.slips) return { l, mode: S.slips > 2 || often(l) ? 'learn' : 'drill', now: true };
     const found = done ? new Set(l.steps.filter(x => x.by === l.side).map(x => x.k)) : null;
     const back = dueIds().map(id => LINES.get(id)).filter(x => !done || x.id !== l.id)
       .sort((a, b) => weak(b, found) - weak(a, found) || prog.get(a.id).box - prog.get(b.id).box || prog.get(a.id).due - prog.get(b.id).due)[0];
@@ -435,7 +434,7 @@
     show();
   }
   function follow(a) {
-    start(a.l.id, a.mode);
+    start(a.l.id, a.mode, a.now);
     if (Math.abs($('trainer').getBoundingClientRect().top) > 1) $('trainer').scrollIntoView();
   }
 
@@ -475,19 +474,25 @@
       if (S.msg) return { ...out, beats: fromText(n.ask), msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
       return { ...out, tail: `<p class="so"><span>${esc(x.words)}</span></p>`, beats: [...(from ? [sayOnly(from)] : []), ...fromText(n.ask), sayOnly(`So, ${x.words.toLowerCase()}.`)] };
     }
+    const a = advice(true), sum = { ...out };
+    if (S.mode === 'drill') {
+      const cheers = !S.slips ? CLEAN : S.slips === 1 ? CLOSE : MORE, cheer = cheers[(prog.get(l.id)?.runs || 0) % cheers.length];
+      const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
+      sum.head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
+      sum.sub = S.result;
+      sum.was = [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' ');
+      sum.beats = [sayOnly(`${sum.head}. ${cheer}`), sayOnly(`${S.result}.`)];
+      const look = mode => (a.mode === mode ? 'main' : 'plain');
+      if (S.slips) return { ...sum, acts: [['learn', 'Relearn', look('learn')], ['train', 'Retrain', look('drill')], ['map', 'Your progress']] };
+    } else Object.assign(sum, { head: 'Your plan from here', beats: fromText(l.plan) });
     // What to do next goes under the summary: its title, which line, and why.
-    const a = advice(true), why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
-    const next = {
+    const why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
+    return {
+      ...sum,
       tail: `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`,
+      beats: [...sum.beats, sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))],
       acts: [['next', a.go], ['map', 'Your progress']],
     };
-    const said = [sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))];
-    if (S.mode === 'learn') return { ...out, head: 'Your plan from here', beats: [...fromText(l.plan), ...said], ...next };
-    const head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
-    const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
-    const cheers = !S.slips ? CLEAN : S.slips === 1 ? CLOSE : MORE, cheer = cheers[(prog.get(l.id)?.runs || 0) % cheers.length];
-    const was = [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' ');
-    return { ...out, head, sub: S.result, was, beats: [sayOnly(`${head}. ${cheer}`), sayOnly(`${S.result}.`), ...said], ...next };
   }
 
   function show(moved) {
@@ -604,7 +609,7 @@
     beats = short ? t.beats.slice(0, -1) : t.beats;
     const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true);
-    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.tail}${acts.length ? `<div id="acts">${acts.map(([a, n, plain], i) => `<button data-act="${a}"${i || plain ? '' : ' class="first"'}>${a === 'map' ? MAP : ''}${n}</button>`).join('')}</div>` : ''}`;
+    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.tail}${acts.length ? `<div id="acts">${acts.map(([a, n, look], i) => `<button data-act="${a}"${(look ? look === 'main' : !i) ? ' class="first"' : ''}>${a === 'map' ? MAP : ''}${n}</button>`).join('')}</div>` : ''}`;
     $('coach').scrollTop = 0;
     // Keep the words on the screen: a little smaller before they have to scroll.
     $('coach').style.fontSize = '';
