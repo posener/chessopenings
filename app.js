@@ -408,7 +408,7 @@
   // What to do next, and why. `done` means right after a lesson, when its result counts too.
   function advice(done) {
     const l = line();
-    if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now train it', why: 'You know the reasons. Now play the moves with no help: that is what makes them stick.', go: 'Train' };
+    if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now train it', why: 'You have heard why each move is played. Now play the line yourself, with no help. Finding the moves on your own is what makes them stick.', go: 'Train' };
     if (done && S.slips) return S.slips > 2 || often(l)
       ? { l, mode: 'learn', title: 'Hear this one again', why: 'Go through the reasons once more before you move on. Then the moves will follow from them.', go: 'Learn it again' }
       : { l, mode: 'drill', title: 'One more try', why: 'One more run. Find every move, and you are ready for the next line.', go: 'Train again' };
