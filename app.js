@@ -184,6 +184,8 @@
     if (token) fetch(SYNC + '/logout', { method: 'POST', headers: { authorization: 'Bearer ' + token } }).catch(() => {});
   }
   function drawAccount(note) {
+    // Sign in sits at the top of the menu; once signed in, the account moves to the bottom.
+    if (account) $('save').after($('acct')); else $('side').querySelector('.dhead').after($('acct'));
     $('acct').hidden = !GOOGLE && !account;
     $('accth').hidden = !account;
     $('accth').textContent = account?.name ? `Signed in as ${account.name}` : 'Signed in';
