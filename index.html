@@ -195,7 +195,10 @@ dialog h2{font-size:26px}
 #guide ol{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:16px}
 #guide li b{display:block;font:700 20px/1.2 "Zilla Slab",Rockwell,Georgia,serif}
 #guide li{max-width:62ch}
-#save{font-size:14px;color:#e6cfe6}
+#save{font-size:14px;color:#e6cfe6}#save[hidden]{display:none}
+#acct{display:grid;gap:8px;justify-items:start;padding:12px;border:2px solid #8b5c96;border-radius:6px}#acct[hidden],#gbtn[hidden]{display:none}
+#acct b{font-size:16px}#acct p{margin:0;font-size:14px;color:#e6cfe6}#gbtn{min-height:44px;color-scheme:light}
+#signout{min-height:40px;padding:4px 14px;border:2px solid #e6cfe6;border-radius:6px;background:none;color:#fff;font-weight:700}#signout[hidden]{display:none}
 
 @media(min-width:641px){
 #trainer{--bw:min(620px,calc(100vh - 140px));--cw:440px;--gap:clamp(16px,3vw,36px);min-height:100%;display:flex;flex-direction:column;padding:0 0 clamp(16px,3vh,40px)}
@@ -262,6 +265,7 @@ dialog h2{font-size:26px}
   <p id="voicenote" role="status"></p>
   <button class="row" id="awake" role="switch" aria-checked="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg><span>Screen always on<small id="awakenote">While the trainer is open</small></span><i class="sw" aria-hidden="true"></i></button>
   <div id="install" hidden><button id="installbtn" hidden>Install as an app</button><p id="installtip"></p></div>
+  <div id="acct" hidden><b id="accth">Sync across devices</b><p id="acctnote" role="status"></p><div id="gbtn"></div><button id="signout" hidden>Sign out</button></div>
   <p id="save" role="status">Progress is kept in this browser.</p>
 </div></dialog>
 

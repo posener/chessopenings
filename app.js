@@ -97,7 +97,7 @@
   // ---------- saved progress ----------
   // prog: id -> {box, due, last, runs, seen, told, won, bad, miss:{ply:count}}. Box 0 is learned but never recalled;
   // told: heard with reasons; won: trained without a miss at least once; bad: misses in the last run.
-  let prog = new Map(), store = null;
+  let prog = new Map();
   const local = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('openings.' + k)); localStorage.setItem('openings.' + k, JSON.stringify(v)); } catch { return null; } };
   prog = new Map(Object.entries(local('progress') || {}));
   const keep = () => local('progress', Object.fromEntries(prog));
@@ -106,48 +106,98 @@
   const cleanRuns = p => p?.clean ?? (p?.won ? Math.max(1, p.box || 0) : 0);
   const isDue = id => { const p = prog.get(id); return !!p?.seen && p.due < dayStart(1); };
 
-  // One write at a time for each document; the newest value wins.
-  const busy = new Map();
-  async function push(kind, id) {
-    if (!store?.[kind].ready) return;
-    const key = kind + id;
-    if (busy.has(key)) { busy.set(key, true); return; }
-    busy.set(key, false);
-    try {
-      await store[kind].col.doc(id).set(prog.get(id));
-      safe();
-    } catch (e) {
-      $('save').textContent = 'Saving to your account failed, so the latest progress is only in this browser.';
-    }
-    const more = busy.get(key);
-    busy.delete(key);
-    if (more) push(kind, id);
+  // ---------- signing in and syncing ----------
+  // Signed in with Google, progress also lives on the sync server (sync/ in this repository), so every device
+  // gets it. Each lesson's record carries `last`, the time it changed: the newer record wins, here and there.
+  const SYNC = local('server') || 'https://chessopenings-sync.xctask.workers.dev'; // a test server can stand in
+  const GOOGLE = ''; // the Google sign-in client's ID: public, like on every page with a Google button
+  let account = local('account'), syncing = null, syncAgain = false, synced = 0, syncTimer = 0, gsi = null;
+  // The installed app signs in on Google's own page, and the server sends it back with the token in the address.
+  if (location.hash.startsWith('#signin=')) {
+    const h = new URLSearchParams(location.hash.slice(1));
+    account = { token: h.get('signin'), name: h.get('name') || '' };
+    local('account', account);
+    history.replaceState(null, '', location.pathname + location.search);
   }
   function put(kind, id, value) {
     prog.set(id, { ...value, last: Date.now() });
     keep();
-    push(kind, id);
+    if (account) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
   }
-  const safe = () => { $('save').textContent = 'Progress is saved to your account, so it follows you to other devices.'; };
-  async function connect() {
-    if (!window.claude?.use) return;
-    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
-    const me = await user?.id();
-    if (!db || !me) return;
-    store = { prog: { col: db.collection('data/users/' + me) } };
-    for (const kind of ['prog']) {
-      store[kind].col.onSnapshot(snap => {
-        const mine = prog, there = new Map(snap.docs.map(d => [d.id, d.data()]));
+  async function call(path, body) {
+    const res = await fetch(SYNC + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(account ? { authorization: 'Bearer ' + account.token } : {}) }, body: body && JSON.stringify(body) });
+    const out = await res.json().catch(() => ({}));
+    if (res.status === 401 && account) signedOut('You were signed out. Sign in again to keep syncing.');
+    if (!res.ok) throw Object.assign(new Error(out.error || 'Failed.'), { status: res.status });
+    return out;
+  }
+  // Takes in what is newer on the server, then sends what is newer here.
+  async function sync() {
+    if (!account) return;
+    if (syncing) { syncAgain = true; return; }
+    syncing = (async () => {
+      try {
+        const there = (await call('/progress')).docs || {};
         let changed = false;
-        for (const [id, v] of there) if ((v.last || 0) > (mine.get(id)?.last || 0)) { mine.set(id, v); changed = true; }
-        if (!snap.metadata.fromCache && !store[kind].ready) {
-          store[kind].ready = true;
-          for (const [id, v] of mine) if ((v.last || 0) > (there.get(id)?.last || 0)) push(kind, id);
-          if (there.size) safe();
-        }
+        for (const [id, v] of Object.entries(there)) if ((v.last || 0) > (prog.get(id)?.last || 0)) { prog.set(id, v); changed = true; }
+        const out = {};
+        for (const [id, v] of prog) if ((v.last || 1) > (there[id]?.last || 0)) out[id] = { ...v, last: v.last || 1 };
+        if (Object.keys(out).length) await call('/progress', { docs: out });
+        synced = Date.now();
         if (changed) { keep(); learnt(); drawList(); drawTop(); if (S.phase === 'advice' && !S.at) suggest(); }
-      }, () => { store[kind].ready = false; $('save').textContent = 'Your account storage is not reachable, so progress is kept in this browser.'; });
-    }
+        drawAccount();
+      } catch (e) {
+        if (account) drawAccount(e.status ? 'Syncing failed. It will try again.' : 'Offline. Your progress will sync when you are back online.');
+      }
+    })();
+    await syncing;
+    syncing = null;
+    if (syncAgain) { syncAgain = false; sync(); }
+  }
+  async function signIn(credential) {
+    drawAccount('Signing in…');
+    try {
+      const { token, name } = await call('/login', { credential });
+      account = { token, name };
+      local('account', account);
+      await sync();
+    } catch { drawAccount('Signing in failed. Try again.'); }
+  }
+  function signedOut(why) {
+    account = null;
+    synced = 0;
+    local('account', null);
+    window.google?.accounts.id.disableAutoSelect();
+    drawAccount(why);
+    googleButton();
+  }
+  function signOut() {
+    const token = account?.token;
+    signedOut('Signed out. Your progress stays in this browser too.');
+    if (token) fetch(SYNC + '/logout', { method: 'POST', headers: { authorization: 'Bearer ' + token } }).catch(() => {});
+  }
+  function drawAccount(note) {
+    $('acct').hidden = !GOOGLE && !account;
+    $('accth').textContent = account ? (account.name ? `Signed in as ${account.name}` : 'Signed in') : 'Sync across devices';
+    $('acctnote').textContent = note || (!account ? 'Sign in with Google to keep your progress on all your devices.' : synced ? 'Your progress syncs to your other devices.' : 'Syncing your progress…');
+    $('gbtn').hidden = !!account;
+    $('signout').hidden = !account;
+    $('save').hidden = !!account;
+  }
+  // Google's button, loaded only when the menu opens for someone signed out.
+  function googleButton() {
+    if (!GOOGLE || account || !side.open) return;
+    gsi ||= new Promise((ok, no) => {
+      const js = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true, onload: ok, onerror: no });
+      document.head.append(js);
+    }).then(() => {
+      // In the installed app a popup cannot come back, so it goes to Google's page and back instead.
+      const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+      google.accounts.id.initialize({ client_id: GOOGLE, ux_mode: home ? 'redirect' : 'popup', login_uri: SYNC + '/login', callback: r => signIn(r.credential), auto_select: false });
+    });
+    gsi.then(() => {
+      if (!account && !$('gbtn').childElementCount) google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: 260 });
+    }).catch(() => { gsi = null; drawAccount('Google sign-in did not load. Check the connection and open the menu again.'); });
   }
 
   // Moves already explained to this player for this colour are not explained again at length.
@@ -778,7 +828,8 @@
   // The side menu. The lesson pauses while it is open and goes on where it was when it closes.
   const side = $('side');
   let away = false;
-  $('more').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); side.showModal(); };
+  $('more').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); side.showModal(); googleButton(); };
+  $('signout').onclick = signOut;
   const outside = (e, d) => { const b = d.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
   const resume = () => { if (away) return void (away = false); if (live() && S.phase === 'wait') timer = setTimeout(theirs, 500); else narrate(); };
   side.onclick = e => { if (e.target.closest('[data-close]') || outside(e, side)) side.close(); };
@@ -898,7 +949,10 @@
   document.addEventListener('visibilitychange', () => keepOn());
   addEventListener('pointerdown', () => { if (prefs.awake && !lock) keepOn(); }, true);
   keepOn();
-  connect().catch(() => {});
+  drawAccount();
+  sync();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+  addEventListener('online', () => sync());
   Voice.connect($('slot')).catch(() => {});
   // A device that turned out too slow is not offered the natural voice again.
   Voice.canLive().then(ok => { canLive = ok && prefs.live !== 'slow'; drawLive(); if (canLive && prefs.live === true) Voice.liveOn(false); });
