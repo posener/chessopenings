@@ -10,8 +10,9 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Prom
 const keep = (r, res) => { if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(KEEP).then(c => c.put(r, copy)); } return res; };
 const kept = r => caches.match(r, { ignoreSearch: true }).then(m => m || (r.mode === 'navigate' ? caches.match('./') : undefined));
 
+// Always asks the server (a quick check when nothing changed), so the page and its scripts never mix versions.
 function fresh(r) {
-  const net = fetch(r).then(res => keep(r, res));
+  const net = fetch(r.url, { cache: 'no-cache' }).then(res => keep(r, res));
   const slow = new Promise(ok => setTimeout(ok, 3000)).then(() => kept(r)).then(m => m || net);
   return Promise.race([net, slow]).catch(() => kept(r).then(m => m || Response.error()));
 }
