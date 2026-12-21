@@ -216,6 +216,8 @@
   const shown = () => (live() ? S.at : S.view);
   const stateAt = n => (n ? line().steps[n - 1].after : line().steps[0].before);
   const mine = () => step()?.by === line().side && !['end', 'advice'].includes(S.phase);
+  // A training run ends on one screen: how it went, and what to do next.
+  const runOver = () => S.phase === 'end' && S.mode === 'drill';
 
   // `now` skips the opening screen and starts with the first move.
   function start(id, mode, now) {
@@ -251,7 +253,7 @@
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
     if (S.phase === 'ask') return S.mode === 'learn' ? played() : null;
-    if (S.phase === 'end') { S.phase = 'advice'; return show(); }
+    if (S.phase === 'end' && !runOver()) { S.phase = 'advice'; return show(); }
     follow(advice(S.at > 0));
   }
   function played(quick) {
@@ -336,8 +338,8 @@
     S.phase = 'end';
     const p = prog.get(S.id), box = p?.box || 0, was = p?.seen;
     if (S.mode === 'learn') {
-      if (!was) put('prog', S.id, { box: 0, due: dayStart(), runs: 0, miss: {}, seen: true, told: true });
-      else if (!p.told) put('prog', S.id, { ...p, told: true });
+      if (!was) put('prog', S.id, { box: 0, due: dayStart(), runs: 0, miss: {}, seen: true, told: true, played: Date.now() });
+      else if (!p.told) put('prog', S.id, { ...p, told: true, played: Date.now() });
     } else {
       const miss = { ...p?.miss };
       let to = box, due = p?.due;
@@ -349,7 +351,8 @@
         to = Math.max(1, S.slips > 1 ? box - 2 : box - 1);
         due = dayStart(DAYS[to]);
       }
-      put('prog', S.id, { box: to, due, runs: (p?.runs || 0) + 1, clean: cleanRuns(p) + (S.slips ? 0 : 1), miss, seen: true, told: !!p?.told, bad: S.slips, won: !S.slips || !!p?.won });
+      put('prog', S.id, { box: to, due, runs: (p?.runs || 0) + 1, clean: cleanRuns(p) + (S.slips ? 0 : 1), miss, seen: true, told: !!p?.told, bad: S.slips, won: !S.slips || !!p?.won, played: Date.now() });
+      if (!S.slips) creditShared();
       const d = Math.round((due - dayStart()) / 864e5);
       S.result = `Back ${when(d)}`;
     }
@@ -359,9 +362,22 @@
     drawTop();
   }
 
+  // A clean run also counts in your other lines that play the same move from the same position, so a move
+  // you just found is not one they say you keep missing. Their `played` time stays: you did not play them.
+  function creditShared() {
+    const l = line(), found = new Set(l.steps.filter(x => x.by === l.side).map(x => x.k));
+    for (const o of LINES.values()) {
+      const q = prog.get(o.id);
+      if (o.id === l.id || o.side !== l.side || !q?.miss) continue;
+      const miss = { ...q.miss };
+      for (const i in miss) if (found.has(o.steps[i]?.k) && --miss[i] < 1) delete miss[i];
+      if (JSON.stringify(miss) !== JSON.stringify(q.miss)) put('prog', o.id, { ...q, miss, played: q.played || q.last });
+    }
+  }
   const dueIds = () => [...LINES.keys()].filter(isDue);
-  const often = l => Object.entries(prog.get(l.id)?.miss || {}).filter(([i, n]) => n > 1 && l.steps[i]).sort((a, b) => b[1] - a[1])[0];
-  const weak = l => prog.get(l.id)?.bad > 2 || !!often(l);
+  // `skip` holds moves just found in a run: those are not the ones to send you back for.
+  const often = (l, skip) => Object.entries(prog.get(l.id)?.miss || {}).filter(([i, n]) => n > 1 && l.steps[i] && !skip?.has(l.steps[i].k)).sort((a, b) => b[1] - a[1])[0];
+  const weak = (l, skip) => prog.get(l.id)?.bad > 2 || !!often(l, skip);
   // The next new lesson: level by level, the colour you are playing first, then the other one.
   function nextNew(c) {
     for (const v of Course.LEVELS) for (const side of [c, other(c)]) {
@@ -375,7 +391,7 @@
   function record(l) {
     const p = prog.get(l.id);
     if (!p?.seen) return '<p class="rec">You have not played this line yet.</p>';
-    const day = new Date(p.last || Date.now()); day.setHours(0, 0, 0, 0);
+    const day = new Date(p.played || p.last || Date.now()); day.setHours(0, 0, 0, 0);
     const ago = Math.round((dayStart() - day) / 864e5), due = Math.round((p.due - dayStart()) / 864e5), runs = p.runs || 0, clean = cleanRuns(p);
     const missed = Object.entries(p.miss || {}).filter(([i]) => l.steps[i]).sort((a, b) => b[1] - a[1]).slice(0, 3)
       .map(([i, n]) => `${number(+i)}${l.steps[i].san}${n > 1 ? ` (${n} times)` : ''}`);
@@ -395,21 +411,21 @@
     if (done && S.slips) return S.slips > 2 || often(l)
       ? { l, mode: 'learn', title: 'Hear this one again', why: 'Go through the reasons once more before you move on. Then the moves will follow from them.', go: 'Learn it again' }
       : { l, mode: 'drill', title: 'One more try', why: 'One more run. Find every move, and you are ready for the next line.', go: 'Train again' };
-    const ready = done ? 'You found every move, so you can move on. ' : '';
+    const found = done ? new Set(l.steps.filter(x => x.by === l.side).map(x => x.k)) : null;
     const back = dueIds().map(id => LINES.get(id)).filter(x => !done || x.id !== l.id)
-      .sort((a, b) => weak(b) - weak(a) || prog.get(a.id).box - prog.get(b.id).box || prog.get(a.id).due - prog.get(b.id).due)[0];
+      .sort((a, b) => weak(b, found) - weak(a, found) || prog.get(a.id).box - prog.get(b.id).box || prog.get(a.id).due - prog.get(b.id).due)[0];
     if (back) {
-      const p = prog.get(back.id), m = often(back), days = Math.round((Date.now() - (p.last || 0)) / 864e5), title = `Go back to: ${label(back)}`;
-      if (!p.told && !p.won) return { l: back, mode: 'learn', back: true, title, why: `${ready}You met this line without its reasons. Hear why each move is played.`, go: 'Learn it' };
-      if (weak(back)) return { l: back, mode: 'learn', back: true, title, why: m ? `${ready}You keep missing ${number(+m[0])}${back.steps[m[0]].san} there. Hear the reason again, then try it.` : `${ready}You missed ${p.bad} moves there last time. Hear the reasons again, then try it.`, go: 'Learn it' };
-      if (!p.won) return { l: back, mode: 'drill', back: true, title, why: `${ready}You have not trained this one without a mistake yet. Do that before you start a new line.`, go: 'Train' };
-      return { l: back, mode: 'drill', back: true, title, why: `${ready}${ago(days)} One run now keeps it fresh.`, go: 'Train' };
+      const p = prog.get(back.id), m = often(back, found), days = Math.round((Date.now() - (p.played || p.last || 0)) / 864e5), title = `Go back to: ${label(back)}`;
+      if (!p.told && !p.won) return { l: back, mode: 'learn', back: true, title, why: `You met this line without its reasons. Hear why each move is played.`, go: 'Learn it' };
+      if (weak(back, found)) return { l: back, mode: 'learn', back: true, title, why: m ? `In that line you keep missing ${number(+m[0])}${back.steps[m[0]].san}. Hear the reason again, then try it.` : `You missed ${p.bad} moves in that line last time. Hear the reasons again, then try it.`, go: 'Learn it' };
+      if (!p.won) return { l: back, mode: 'drill', back: true, title, why: `You have not trained this one without a mistake yet. Do that before you start a new line.`, go: 'Train' };
+      return { l: back, mode: 'drill', back: true, title, why: `${ago(days)} One run now keeps it fresh.`, go: 'Train' };
     }
     const n = nextNew(l.side);
     if (n) {
       const to = spots.get(n.id), from = spots.get(l.id), over = done && from && (to.level !== from.level || to.side !== from.side);
       const passed = over && Course.LEVELS[from.level - 1][from.side].steps.every(([id]) => prog.get(id)?.seen);
-      return { l: n, mode: 'learn', title: `Next: ${to.label}`, why: `${passed ? `That was the last line of level ${from.level} as ${colour(from.side)}. ` : ready}${to.why}`, go: 'Start' };
+      return { l: n, mode: 'learn', title: `Next: ${to.label}`, why: `${passed ? `That was the last line of level ${from.level} as ${colour(from.side)}. ` : ''}${to.why}`, go: 'Start' };
     }
     const soon = [...LINES.values()].filter(x => prog.get(x.id)?.seen).sort((a, b) => prog.get(a.id).due - prog.get(b.id).due)[0], d = soon ? Math.round((prog.get(soon.id).due - dayStart()) / 864e5) : 0;
     return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. Go and play a real game. The next one to come back is ${label(soon || l)}, ${when(d)}.`, go: 'Train it now' };
@@ -466,7 +482,11 @@
     const head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
     const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
     const cheers = !S.slips ? CLEAN : S.slips === 1 ? CLOSE : MORE, cheer = cheers[(prog.get(l.id)?.runs || 0) % cheers.length];
-    return { ...out, head, sub: S.result, was: [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' '), beats: [sayOnly(`${head}. ${cheer}`), sayOnly(`${S.result}.`)], acts: [['next', 'What next?']] };
+    const was = [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' ');
+    // The suggestion that used to follow on its own screen: its title, which line, and why.
+    const a = advice(true), why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
+    const up = `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`;
+    return { ...out, head, sub: S.result, was, tail: up, beats: [sayOnly(`${head}. ${cheer}`), sayOnly(`${S.result}.`), sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))], acts: [['next', a.go], ['map', 'Your progress']] };
   }
 
   function show(moved) {
@@ -487,7 +507,7 @@
       done: () => {
         beat = -1;
         drawBeat();
-        if (Voice.on && live() && (S.phase === 'end' || (S.mode === 'learn' && ['intro', 'why', 'opp'].includes(S.phase))) && here === JSON.stringify([S.id, S.at, S.phase, S.view])) timer = setTimeout(next, 450);
+        if (Voice.on && live() && ((S.phase === 'end' && !runOver()) || (S.mode === 'learn' && ['intro', 'why', 'opp'].includes(S.phase))) && here === JSON.stringify([S.id, S.at, S.phase, S.view])) timer = setTimeout(next, 450);
       },
     });
     Voice.warm(ahead());
