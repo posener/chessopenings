@@ -226,15 +226,25 @@
     if (S.mode === 'drill') {
       // Training explains nothing: it only says the move is not this line's.
       if (!twin) slip();
-      // What is said stays the same for every move, so it can be recorded; the screen names the move.
-      const bulb = S.hints < hints().length ? ' The light bulb gives a hint.' : '';
-      S.msg = twin ? { text: `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.`, say: 'A good move, but it belongs to another lesson. This line plays something else.' }
-        : { text: `${words} is not this line’s move. Try again.${bulb}`, say: `That is not this line’s move. Try again.${bulb}` };
-    } else if (twin) S.msg = { text: `${words} is a good move too. It belongs to another lesson: ${twin.name}. Look for a different one here.`, say: 'A good move too, but it belongs to another lesson. Look for a different one here.' };
-    else S.msg = loss || { text: `${words} is possible, but it does not solve the problem.`, say: 'That move is possible, but it does not solve the problem.' };
+      // What is said comes from a few fixed sentences, so it can be recorded one day; the screen names the move.
+      const bulb = S.hints < hints().length ? ' The light bulb gives a hint.' : '', no = pick(NOPE);
+      S.msg = twin ? { text: `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.`, say: pick(TWIN) }
+        : { text: `${words}? ${no}${bulb}`, say: `${no}${bulb}` };
+    } else if (twin) S.msg = { text: `${words} is a good move too. It belongs to another lesson: ${twin.name}. Look for a different one here.`, say: pick(TWIN) };
+    else S.msg = loss || ((say => ({ text: `${words}: ${say[0].toLowerCase() + say.slice(1)}`, say }))(pick(MEH)));
     show();
     $('board').querySelector(`[data-i="${from}"]`)?.classList.add('no');
   }
+  // A few ways to say the same thing, so the coach does not sound like a machine.
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+  const NOPE = ['That is not this line’s move. Try again.', 'Not quite. Have another look.', 'Good try, but this line plays something else.', 'Not this one. What is the position asking for?'];
+  const TWIN = ['A good move, but it belongs to another lesson. This line plays something else.', 'A real move, just from a different lesson. This line goes another way.'];
+  const MEH = ['That move is possible, but it does not solve the problem.', 'Playable, but it leaves the problem where it is.', 'Legal, yes. Helpful, not really. Look at the problem again.'];
+  const LOSS = ['That move loses material. It can simply be taken.', 'Careful: that piece can just be taken.', 'That gives material away for nothing.'];
+  const YES = ['Yes.', 'Right.', 'Exactly.', 'Good.', 'Spot on.'];
+  const CLEAN = ['Not a single slip.', 'Textbook.', 'That is how it is done.', 'Clean as a whistle.'];
+  const CLOSE = ['So close.', 'Nearly perfect.', 'One slip. Next time, none.'];
+  const MORE = ['Every miss is a lesson.', 'Each run makes the next one easier.', 'The tricky moves are the ones worth learning.'];
   // If the moved piece can simply be won, say by what.
   const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
   function gain(s, sq) {
@@ -245,7 +255,7 @@
     const after = R.make(s, m), won = gain(after, m.to) - (m.take && !m.ep ? WORTH[s.board[m.to].toLowerCase()] : 0);
     if (won <= 0) return null;
     const by = R.legal(after).filter(x => x.to === m.to).sort((a, b) => WORTH[a.piece] - WORTH[b.piece])[0];
-    return { text: `${L.words(m, R.san(s, m))} loses material. The ${NAMES[by.piece]} on ${R.name(by.from)} can take it.`, say: 'That move loses material. It can simply be taken.', marks: [{ kind: 'attack', path: [by.from, m.to] }, { kind: 'weak', path: [m.to] }] };
+    return { text: `${L.words(m, R.san(s, m))} loses material. The ${NAMES[by.piece]} on ${R.name(by.from)} can take it.`, say: pick(LOSS), marks: [{ kind: 'attack', path: [by.from, m.to] }, { kind: 'weak', path: [m.to] }] };
   }
   function slip() {
     if (!S.missed.includes(S.at)) { S.slips++; S.missed.push(S.at); }
@@ -318,10 +328,10 @@
   // What to do next, and why. `done` means right after a lesson, when its result counts too.
   function advice(done) {
     const l = line();
-    if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now train it', why: 'You have heard the reasons. Now play the moves with no help. That is what makes them stay.', go: 'Train' };
+    if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now train it', why: 'You know the reasons. Now play the moves with no help: that is what makes them stick.', go: 'Train' };
     if (done && S.slips) return S.slips > 2 || often(l)
       ? { l, mode: 'learn', title: 'Hear this one again', why: 'Go through the reasons once more before you move on. Then the moves will follow from them.', go: 'Learn it again' }
-      : { l, mode: 'drill', title: 'One more try', why: 'You were close. When you find every move, you are ready for the next line.', go: 'Train again' };
+      : { l, mode: 'drill', title: 'One more try', why: 'So close. Find every move once, and you are ready for the next line.', go: 'Train again' };
     const ready = done ? 'You found every move, so you can move on. ' : '';
     const back = dueIds().map(id => LINES.get(id)).filter(x => !done || x.id !== l.id)
       .sort((a, b) => weak(b) - weak(a) || prog.get(a.id).box - prog.get(b.id).box || prog.get(a.id).due - prog.get(b.id).due)[0];
@@ -339,7 +349,7 @@
       return { l: n, mode: 'learn', title: `Next: ${to.label}`, why: `${passed ? `That was the last line of level ${from.level} as ${colour(from.side)}. ` : ready}${to.why}`, go: 'Start' };
     }
     const soon = [...LINES.values()].filter(x => prog.get(x.id)?.seen).sort((a, b) => prog.get(a.id).due - prog.get(b.id).due)[0], d = soon ? Math.round((prog.get(soon.id).due - dayStart()) / 864e5) : 0;
-    return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. The next one to come back is ${label(soon || l)}. That is ${when(d)}.`, go: 'Train it now' };
+    return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. Go and play a real game! The next one to come back is ${label(soon || l)}, ${when(d)}.`, go: 'Train it now' };
   }
   // The opening screen: the suggested lesson, before anything is played.
   function suggest() {
@@ -369,7 +379,7 @@
       return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'See the map']] };
     }
     if (S.phase === 'intro') return { ...out, acts: prog.get(l.id)?.told ? [['train', 'Skip to training'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to training']], head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
-    if (S.phase === 'wait') return { ...out, head: S.at && last.by === l.side ? `Yes. ${last.words}` : `You play ${you}`, beats: S.at && last.by === l.side && S.mode === 'learn' ? fromText(noteOf(last).why) : [], quiet: true };
+    if (S.phase === 'wait') return { ...out, head: S.at && last.by === l.side ? `${YES[S.at % YES.length]} ${last.words}` : `You play ${you}`, beats: S.at && last.by === l.side && S.mode === 'learn' ? fromText(noteOf(last).why) : [], quiet: true };
     if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, beats: [...fromText(noteOf(last).why || 'There is no note for this move.'), ...(fork(l, S.at - 1) || [])] };
     if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...fromText(noteOf(last).why), ...(fork(l, S.at - 1) || [])] };
     if (S.phase === 'ask') {
@@ -390,7 +400,8 @@
     if (S.mode === 'learn') return { ...out, head: 'Your plan from here', beats: plan, acts: [['next', 'What next?']] };
     const head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
     const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
-    return { ...out, head, sub: S.result, was: S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}. ${lights}` : lights, beats: [sayOnly(`${head}.`), sayOnly(`${S.result}.`)], acts: [['next', 'What next?']] };
+    const cheers = !S.slips ? CLEAN : S.slips === 1 ? CLOSE : MORE, cheer = cheers[(prog.get(l.id)?.runs || 0) % cheers.length];
+    return { ...out, head, sub: S.result, was: [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' '), beats: [sayOnly(`${head}. ${cheer}`), sayOnly(`${S.result}.`)], acts: [['next', 'What next?']] };
   }
 
   function show(moved) {
