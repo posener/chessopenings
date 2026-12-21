@@ -111,7 +111,7 @@
   // gets it. Each lesson's record carries `last`, the time it changed: the newer record wins, here and there.
   const SYNC = local('server') || 'https://chess.chess-e72.workers.dev'; // a test server can stand in
   const GOOGLE = '174645412629-a0ultq32fe8qcrdcq4rod5h15f8oc5n2.apps.googleusercontent.com'; // the Google sign-in client's ID: public, like on every page with a Google button
-  let account = local('account'), syncing = null, syncAgain = false, synced = 0, syncTimer = 0;
+  let account = local('account'), syncing = null, syncAgain = false, syncTimer = 0;
   // Signing in is a trip to Google's page and back to this one, so Google names this site, and it works the
   // same in the installed app. Google returns its signed token in the address's #fragment, which never reaches
   // a server. The trip's state must come back unchanged, and its one-time nonce is sealed inside the token.
@@ -154,7 +154,6 @@
         const out = {};
         for (const [id, v] of prog) if ((v.last || 1) > (there[id]?.last || 0)) out[id] = { ...v, last: v.last || 1 };
         if (Object.keys(out).length) await call('/progress', { docs: out });
-        synced = Date.now();
         if (changed) { keep(); learnt(); drawList(); drawTop(); if (S.phase === 'advice' && !S.at) suggest(); }
         drawAccount();
       } catch (e) {
@@ -176,7 +175,6 @@
   }
   function signedOut(why) {
     account = null;
-    synced = 0;
     local('account', null);
     drawAccount(why);
   }
@@ -189,7 +187,7 @@
     $('acct').hidden = !GOOGLE && !account;
     $('accth').hidden = !account;
     $('accth').textContent = account?.name ? `Signed in as ${account.name}` : 'Signed in';
-    $('acctnote').textContent = note || (!account ? 'Keeps your progress on all your devices.' : synced ? 'Your progress syncs to your other devices.' : '');
+    $('acctnote').textContent = note || (account ? '' : 'Keeps your progress on all your devices.');
     $('gsignin').hidden = !!account || !GOOGLE;
     $('signout').hidden = !account;
     $('save').hidden = !!account;
