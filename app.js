@@ -217,11 +217,12 @@
   const stateAt = n => (n ? line().steps[n - 1].after : line().steps[0].before);
   const mine = () => step()?.by === line().side && !['end', 'advice'].includes(S.phase);
 
-  function start(id, mode) {
+  // `now` skips the opening screen and starts with the first move.
+  function start(id, mode, now) {
     clearTimeout(timer);
     Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, lights: 0, result: '', phase: 'intro' });
     const l = line();
-    if (mode === 'drill') return begin();
+    if (mode === 'drill' || now) return begin();
     show();
   }
   function begin() {
@@ -454,7 +455,7 @@
         const given = hints().slice(0, S.hints), told = given.flatMap(h => h.beats);
         Object.assign(out, { head: 'Your move', sub: `Train, as ${you}`, from: given.length ? told.length - given.at(-1).beats.length : 0 });
         if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
-        return { ...out, tail: opening ? record(l) : '', beats: told.length ? told : from ? [sayOnly(from)] : [] };
+        return { ...out, tail: opening ? record(l) : '', beats: told.length ? told : from ? [sayOnly(from)] : [], acts: opening ? [['learn', prog.get(l.id)?.told ? 'Learn it again' : 'Learn it', 'plain']] : [] };
       }
       out.head = `Your move as ${you}`;
       if (S.msg) return { ...out, beats: fromText(n.ask), msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
@@ -580,7 +581,7 @@
     beats = short ? t.beats.slice(0, -1) : t.beats;
     const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true);
-    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.tail}${acts.length ? `<div id="acts">${acts.map(([a, n], i) => `<button data-act="${a}"${i ? '' : ' class="first"'}>${n}</button>`).join('')}</div>` : ''}`;
+    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.tail}${acts.length ? `<div id="acts">${acts.map(([a, n, plain], i) => `<button data-act="${a}"${i || plain ? '' : ' class="first"'}>${n}</button>`).join('')}</div>` : ''}`;
     $('coach').scrollTop = 0;
     // Keep the words on the screen: a little smaller before they have to scroll.
     $('coach').style.fontSize = '';
@@ -785,6 +786,7 @@
     if (a === 'say') { clearTimeout(timer); only = null; narrate(true, true); }
     if (a === 'next') next();
     if (a === 'train') start(S.id, 'drill');
+    if (a === 'learn') start(S.id, 'learn', true);
     if (a === 'map') { away = true; showMap(); }
   };
 
@@ -802,7 +804,8 @@
     const { width: w, height: h } = e.contentRect;
     if (Math.abs(w - tallW) > 1 || h > tall) { tallW = w; tall = h; $('trainer').style.setProperty('--tall', `${h}px`); }
   }).observe($('trainer'));
-  const open = id => start(id, 'learn');
+  // A line you have trained once without a mistake opens straight into training; any other starts with its reasons.
+  const open = id => start(id, prog.get(id)?.won ? 'drill' : 'learn');
   $('again').onclick = () => start(S.id, S.mode);
   // Turning the board plays the same opening from the other side: the same line where there is one,
   // else the one that shares the most moves. Turning it back returns to the line you came from.
