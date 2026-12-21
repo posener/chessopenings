@@ -852,8 +852,11 @@
     if (!e.state?.lesson) { if (!onHome()) showHome(); }
     else if (onHome()) { showLesson(); show(); }
   });
-  // The level headings stick just below the Next card, whatever its height.
-  new ResizeObserver(([e]) => $('progress').style.setProperty('--nh', `${e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight}px`)).observe($('nextwrap'));
+  // The top bar stays at the top, the Next card sticks below it and the level headings below that,
+  // whatever their heights.
+  const height = (el, v, on) => new ResizeObserver(([e]) => on.style.setProperty(v, `${e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight}px`)).observe(el);
+  height($('hometop'), '--th', $('home'));
+  height($('nextwrap'), '--nh', $('progress'));
   // A voice bar shown by the app around this page makes it shorter while it speaks. The board keeps
   // the size it had, and the text box gives up that room instead, so nothing jumps.
   let tallW = 0, tall = 0;
