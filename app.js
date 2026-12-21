@@ -727,7 +727,7 @@
   $('sideclose').onclick = () => side.close();
   const outside = (e, d) => { const b = d.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
   const resume = () => { if (away) return void (away = false); if (live() && S.phase === 'wait') timer = setTimeout(theirs, 500); else narrate(); };
-  side.onclick = e => { if (outside(e, side)) side.close(); };
+  side.onclick = e => { if (e.target.closest('[data-close]') || outside(e, side)) side.close(); };
   side.addEventListener('close', resume);
   // The opening list and the instructions open from the menu, over the board.
   const browse = $('browse'), guide = $('guide');
