@@ -445,7 +445,7 @@ globalThis.OPENINGS = [
     black: 'Black keeps a pawn on d5, or takes and gives the pawn back in return for easy development.',
     lines: [
       { name: 'Declined, main line', key: { w: 'qd-main~w', b: 'qd-main' },
-        moves: `d4 d5 c4 {<Black's d5 pawn:@d5> stops <e4:@e4>. Put it under pressure. | The pawn <attacks d5:c4!d5>. If Black takes it, White can win it back, so it is not really a sacrifice.}
+        moves: `d4 d5 c4 {<Black's d5 pawn stops e4:d5+e4>. Put it under pressure. | The pawn <attacks d5:c4!d5>. If Black takes it, White can win it back, so it is not really a sacrifice.}
         e6 {<d5 is attacked:c4!d5>. Black wants <a pawn there:@d5> whatever happens. | The pawn <supports d5:e6+d5>. The price: it blocks <the c8 bishop:@c8>, which stays a problem for a long time.}
         Nc3 {Add pressure on <d5:@d5>. | <Two attackers:c3!d5,c4!d5>.}
         Nf6 {<d5 is attacked twice:c3!d5,c4!d5>. | Black develops with <another protector:f6+d5,e6+d5,d8+d5>.}
@@ -474,7 +474,7 @@ globalThis.OPENINGS = [
         Bd3 {<Black's bishop:@c8> wants <f5:c8-f5>. | The bishop <covers f5:d3+f5> and <points at h7:d3!h7>.}
         O-O {<The king:@e8> is ready to go. | Safe, and <the rook can use the e-file:f8-e8>.}
         Qc2 {Make the threat to <h7:d3!h7> stronger. | <Queen and bishop:@c2,@d3> <share the diagonal to h7:c2^h7>. A battery: the queen backs up the bishop.}
-        Nbd7 {<The f6 knight:@f6> guards <h7:@h7>. Support it. | The second knight <protects the first:d7+f6>.}
+        Nbd7 {<The f6 knight guards h7:f6+h7>. Support it. | The second knight <protects the first:d7+f6>.}
         Nge2 {White wants <e4:@e4>. Which square should <the knight:@g1> leave free? | <f3:@f3>. From e2 it lets <the f-pawn support e4:f2-f3>. A favourite plan of world champion Mikhail Botvinnik.}`,
         plan: { w: 'Build the centre: <f3:f2-f3> first, then <e4:e3-e4>.' } },
       { name: 'Declined, answering the trade', key: { b: 'qd-exch' },
@@ -533,7 +533,7 @@ globalThis.OPENINGS = [
         e3 {Collect <c4:!c4>. Which piece? | The bishop <attacks it now:f1!c4>.}
         e6 {<The light bishop is outside:@f5>, so its diagonal can now be closed. | The pawn opens <the f8 bishop:f8-b4>.}
         Bxc4 {Take <the pawn:f1!c4>. | Equal material, and the bishop is developed.}
-        Bb4 {<The c3 knight:@c3> fights for <e4:@e4>. | The bishop pins it <to the king:b4^e1>, so <e4:@e4> gets harder for White.}
+        Bb4 {<The c3 knight fights for e4:c3+e4>. | The bishop pins it <to the king:b4^e1>, so <e4:@e4> gets harder for White.}
         O-O {<The knight is pinned to the king:b4^e1>. | The king leaves e1, and the pin is gone.}`,
         plan: { w: 'Prepare <e4:@e4> <with Qe2:d1-e2>. When <the pawn gets to e4:e3-e4>, Black\'s <f5:@f5> bishop must move.', b: '<Castle:e8-g8> and <hold e4 with bishop and knight:f5+e4,f6+e4>. Later, break <with c5:c6-c5>.' } },
     ],

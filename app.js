@@ -396,7 +396,9 @@
       return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'See the map']] };
     }
     if (S.phase === 'intro') return { ...out, tail: record(l), acts: prog.get(l.id)?.told ? [['train', 'Skip to training'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to training']], head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
-    if (S.phase === 'wait') return { ...out, head: S.at && last.by === l.side ? `${YES[S.at % YES.length]} ${last.words}` : `You play ${you}`, beats: S.at && last.by === l.side && S.mode === 'learn' ? fromText(noteOf(last).why) : [], quiet: true };
+    // A training run shows the record until the learner's first move.
+    const opening = S.mode === 'drill' && !S.hints && !S.msg && !l.steps.slice(0, S.at).some(v => v.by === l.side);
+    if (S.phase === 'wait') return { ...out, tail: opening ? record(l) : '', head: S.at && last.by === l.side ? `${YES[S.at % YES.length]} ${last.words}` : `You play ${you}`, beats: S.at && last.by === l.side && S.mode === 'learn' ? fromText(noteOf(last).why) : [], quiet: true };
     if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, beats: [...fromText(noteOf(last).why || 'There is no note for this move.'), ...(fork(l, S.at - 1) || [])] };
     if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...fromText(noteOf(last).why), ...(fork(l, S.at - 1) || [])] };
     if (S.phase === 'ask') {
@@ -407,7 +409,7 @@
         const given = hints().slice(0, S.hints), told = given.flatMap(h => h.beats);
         Object.assign(out, { head: 'Your move', sub: `Train, as ${you}`, from: given.length ? told.length - given.at(-1).beats.length : 0 });
         if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
-        return { ...out, beats: told.length ? told : from ? [sayOnly(from)] : [] };
+        return { ...out, tail: opening ? record(l) : '', beats: told.length ? told : from ? [sayOnly(from)] : [] };
       }
       out.head = `Your move as ${you}`;
       if (S.msg) return { ...out, beats: fromText(n.ask), msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
