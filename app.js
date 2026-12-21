@@ -235,9 +235,12 @@
     if (S.mode === 'drill') {
       // Training explains nothing: it only says the move is not this line's.
       if (!twin) slip();
-      S.msg = { text: twin ? `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.` : `${words} is not this line’s move. Try again.${S.lit || !noteOf(x).ask ? '' : ' The light bulb explains the position.'}` };
-    } else if (twin) S.msg = { text: `${words} is a good move too. It belongs to another lesson: ${twin.name}. Look for a different one here.` };
-    else S.msg = loss || { text: `${words} is possible, but it does not solve the problem.` };
+      // What is said stays the same for every move, so it can be recorded; the screen names the move.
+      const bulb = S.lit || !noteOf(x).ask ? '' : ' The light bulb explains the position.';
+      S.msg = twin ? { text: `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.`, say: 'A good move, but it belongs to another lesson. This line plays something else.' }
+        : { text: `${words} is not this line’s move. Try again.${bulb}`, say: `That is not this line’s move. Try again.${bulb}` };
+    } else if (twin) S.msg = { text: `${words} is a good move too. It belongs to another lesson: ${twin.name}. Look for a different one here.`, say: 'A good move too, but it belongs to another lesson. Look for a different one here.' };
+    else S.msg = loss || { text: `${words} is possible, but it does not solve the problem.`, say: 'That move is possible, but it does not solve the problem.' };
     show();
     $('board').querySelector(`[data-i="${from}"]`)?.classList.add('no');
   }
@@ -251,7 +254,7 @@
     const after = R.make(s, m), won = gain(after, m.to) - (m.take && !m.ep ? WORTH[s.board[m.to].toLowerCase()] : 0);
     if (won <= 0) return null;
     const by = R.legal(after).filter(x => x.to === m.to).sort((a, b) => WORTH[a.piece] - WORTH[b.piece])[0];
-    return { text: `${L.words(m, R.san(s, m))} loses material. The ${NAMES[by.piece]} on ${R.name(by.from)} can take it.`, marks: [{ kind: 'attack', path: [by.from, m.to] }, { kind: 'weak', path: [m.to] }] };
+    return { text: `${L.words(m, R.san(s, m))} loses material. The ${NAMES[by.piece]} on ${R.name(by.from)} can take it.`, say: 'That move loses material. It can simply be taken.', marks: [{ kind: 'attack', path: [by.from, m.to] }, { kind: 'weak', path: [m.to] }] };
   }
   function slip() {
     if (!S.missed.includes(S.at)) { S.slips++; S.missed.push(S.at); }
@@ -290,7 +293,7 @@
       }
       put('prog', S.id, { box: to, due, runs: (p?.runs || 0) + 1, miss, seen: true, told: !!p?.told, bad: S.slips, won: !S.slips || !!p?.won });
       const d = Math.round((due - dayStart()) / 864e5);
-      S.result = `Back ${d < 1 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}`;
+      S.result = `Back ${when(d)}`;
     }
     learnt();
     show(moved);
@@ -308,6 +311,8 @@
       if (x) return LINES.get(x[0]);
     }
   }
+  const ago = d => d < 2 || d >= 400 ? 'You have not played it for a while.' : `You last played it ${d < 7 ? 'a few days' : d < 14 ? 'about a week' : d < 30 ? 'a few weeks' : d < 60 ? 'about a month' : 'months'} ago.`;
+  const when = d => d < 1 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
   // What to do next, and why. `done` means right after a lesson, when its result counts too.
   function advice(done) {
     const l = line();
@@ -323,7 +328,7 @@
       if (!p.told && !p.won) return { l: back, mode: 'learn', back: true, title, why: `${ready}You met this line without its reasons. Hear why each move is played.`, go: 'Learn it' };
       if (weak(back)) return { l: back, mode: 'learn', back: true, title, why: m ? `${ready}You keep missing ${number(+m[0])}${back.steps[m[0]].san} there. Hear the reason again, then try it.` : `${ready}You missed ${p.bad} moves there last time. Hear the reasons again, then try it.`, go: 'Learn it' };
       if (!p.won) return { l: back, mode: 'drill', back: true, title, why: `${ready}You have not trained this one without a mistake yet. Do that before you start a new line.`, go: 'Train' };
-      return { l: back, mode: 'drill', back: true, title, why: `${ready}${days > 1 && days < 400 ? `You last played it ${days} days ago.` : 'You have not played it for a while.'} One run now keeps it fresh.`, go: 'Train' };
+      return { l: back, mode: 'drill', back: true, title, why: `${ready}${ago(days)} One run now keeps it fresh.`, go: 'Train' };
     }
     const n = nextNew(l.side);
     if (n) {
@@ -332,7 +337,7 @@
       return { l: n, mode: 'learn', title: `Next: ${to.label}`, why: `${passed ? `That was the last line of level ${from.level} as ${colour(from.side)}. ` : ready}${to.why}`, go: 'Start' };
     }
     const soon = [...LINES.values()].filter(x => prog.get(x.id)?.seen).sort((a, b) => prog.get(a.id).due - prog.get(b.id).due)[0], d = soon ? Math.round((prog.get(soon.id).due - dayStart()) / 864e5) : 0;
-    return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. The next one comes back ${d === 1 ? 'tomorrow' : `in ${d} days`}: ${label(soon || l)}.`, go: 'Train it now' };
+    return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. The next one to come back is ${label(soon || l)}. That is ${when(d)}.`, go: 'Train it now' };
   }
   // The opening screen: the suggested lesson, before anything is played.
   function suggest() {
@@ -354,8 +359,8 @@
     if (!live()) {
       const v = l.steps[S.view - 1];
       if (!v) return { ...out, head: 'The starting position' };
-      const n = noteOf(v);
-      return { ...out, head: v.words, sub: number(S.view - 1) + v.san, beats: [...fromText(n.why || 'There is no note for this move.'), ...(fork(l, S.view - 1) || [])] };
+      const n = noteOf(v), opp = v.by !== l.side;
+      return { ...out, head: opp ? `${they}: ${v.words.toLowerCase()}` : v.words, sub: number(S.view - 1) + v.san, beats: [...(opp ? [sayOnly(`${they} plays ${v.words.toLowerCase()}.`)] : []), ...fromText(n.why || 'There is no note for this move.'), ...(fork(l, S.view - 1) || [])] };
     }
     if (S.phase === 'advice') {
       const a = advice(S.at > 0);
@@ -373,7 +378,7 @@
       out.sub = train ? `Train, as ${you}` : '';
       out.was = from;
       out.reveal = train && S.tries >= 3 && S.show < 2;
-      if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.text), marks: S.msg.marks || [] }] };
+      if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
       if (!train) { out.tail = `<p class="so"><span>${esc(x.words)}</span></p>`; b.push(sayOnly(`So, ${x.words.toLowerCase()}.`)); }
       return { ...out, beats: b };
     }
@@ -381,7 +386,7 @@
     if (S.mode === 'learn') return { ...out, head: 'Your plan from here', beats: plan, acts: [['next', 'What next?']] };
     const head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
     const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
-    return { ...out, head, sub: S.result, was: S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}. ${lights}` : lights, beats: [sayOnly(`${head}. ${S.result}.`)], acts: [['next', 'What next?']] };
+    return { ...out, head, sub: S.result, was: S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}. ${lights}` : lights, beats: [sayOnly(`${head}.`), sayOnly(`${S.result}.`)], acts: [['next', 'What next?']] };
   }
 
   function show(moved) {
@@ -461,8 +466,10 @@
     const t = S.msg && live() && S.phase === 'ask' && (S.msg.marks || S.mode !== 'drill') ? S.msg.marks || [] : null;
     const list = only || t || (beat >= 0 ? beats[beat]?.marks || [] : beats.flatMap(b => b.marks)), seen = new Set();
     const x = live() && S.phase === 'ask' && mine() ? step() : null, arrow = x && (S.mode === 'learn' || S.show > 1) && !only;
+    // Squares at the bottom, then arrows from longest to shortest, so a short arrow is never hidden under a long one.
     const order = { spot: 0, weak: 0, other: 1, move: 1, guard: 2, attack: 3, xray: 3 };
-    $('marks').innerHTML = (arrow ? playArrow(x.m) : '') + list.filter(m => { const k = m.kind + m.path; return !seen.has(k) && seen.add(k); }).sort((a, b) => order[a.kind] - order[b.kind]).map(drawMark).join('');
+    const square = m => m.kind === 'spot' || m.kind === 'weak', length = m => m.path.slice(1).reduce((n, b, k) => n + Math.hypot(b % 8 - m.path[k] % 8, (b >> 3) - (m.path[k] >> 3)), 0);
+    $('marks').innerHTML = (arrow ? playArrow(x.m) : '') + list.filter(m => { const k = m.kind + m.path; return !seen.has(k) && seen.add(k); }).sort((a, b) => square(b) - square(a) || length(b) - length(a) || order[a.kind] - order[b.kind]).map(drawMark).join('');
     $('coach').classList.toggle('saying', beat >= 0 && !beats[beat]?.silent);
     $('coach').querySelectorAll('.s').forEach(e => {
       const on = +e.dataset.k === beat;
@@ -473,7 +480,7 @@
   }
   const marksOf = e => beats[e.dataset.b]?.parts[e.dataset.p]?.marks;
 
-  const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.200a8.500 8.500 0 0 1 0 11.600"/></svg></button>';
+  const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4M10.500 9.300v5.400L15 12z"/></svg></button>';
   const FORK = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14C12 9 6 10 6 4M12 14c0-5 6-4 6-10M3.500 6.500L6 4l2.500 2.500M15.500 6.500L18 4l2.500 2.500"/></svg>';
   function drawCoach(short) {
     const t = script(), acts = t.acts || [];
@@ -543,8 +550,14 @@
   function drawVoice(sound) {
     $('voice').hidden = Voice.drawn;
     $('speedbox').hidden = !Voice.ready;
-    if ($('whobox')) { $('whobox').hidden = !Voice.both; $('who').value = Voice.claude ? 'claude' : 'device'; }
-    $('voice').setAttribute('aria-pressed', Voice.on && Voice.ready);
+    const choices = Voice.choices, names = { natural: 'Natural voice (recorded)', claude: 'Claude’s voice (shows a reading-aloud bar)', device: 'This device’s voice' };
+    if (!choices.includes(Voice.who)) Voice.choose(choices[0] || '');
+    $('whobox').hidden = choices.length < 2;
+    if ($('who').dataset.list !== String(choices)) { $('who').innerHTML = choices.map(c => `<option value="${c}">${names[c]}</option>`).join(''); $('who').dataset.list = String(choices); }
+    $('who').value = Voice.who;
+    $('voice').setAttribute('aria-checked', Voice.on && Voice.ready);
+    $('voice').disabled = !Voice.ready;
+    document.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === prefs.speed));
     $('voicenote').textContent = Voice.problem || (Voice.ready ? '' : 'This app cannot read aloud. Open the page in your phone’s browser to hear the lessons.');
     drawCoach();
     drawBeat();
@@ -595,7 +608,7 @@
   }
   const squareAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq');
   function tap(i) {
-    if (!live()) return look(S.at);
+    if (!live()) return look(Infinity);
     if (['intro', 'why', 'advice'].includes(S.phase) && !mine()) return next();
     const s = stateAt(S.at), p = s.board[i];
     if (!mine()) return;
@@ -642,13 +655,16 @@
     if (to && (Math.abs(d) > 1 || (k >> 3) === ((k + d) >> 3))) { e.target.tabIndex = -1; to.tabIndex = 0; to.focus(); }
   });
 
-  const look = n => { clearTimeout(timer); S.sel = -1; S.view = n >= S.at ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
-  $('prev').onclick = () => look(shown() - 1);
+  // Back and forward stop at every move, the other side's too. The lesson's own screen stands for the
+  // last move only while it explains that move; otherwise that move gets a step of its own.
+  const top = () => (S.at && !['why', 'opp'].includes(S.phase) ? S.at + 1 : S.at);
+  const look = n => { clearTimeout(timer); S.sel = -1; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
+  $('prev').onclick = () => look((live() ? top() : S.view) - 1);
   $('main').onclick = next;
   $('hint').onclick = hint;
-  $('voice').onclick = () => { if (!Voice.ready) return $('line').click(); Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); clearTimeout(timer); drawVoice(); Voice.on ? narrate() : (Voice.stop(), beat = -1, drawBeat()); };
-  if ($('who')) $('who').onchange = e => { Voice.claude = prefs.claude = e.target.value === 'claude'; local('prefs', prefs); };
-  $('speed').onchange = e => { prefs.speed = +e.target.value; local('prefs', prefs); Voice.speed(prefs.speed); };
+  $('voice').onclick = () => { if (!Voice.ready) return; Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); drawVoice(); if (!Voice.on) { Voice.stop(); beat = -1; drawBeat(); } };
+  $('who').onchange = e => { Voice.choose(prefs.who = e.target.value); local('prefs', prefs); drawVoice(); };
+  document.querySelectorAll('[data-speed]').forEach(b => { b.onclick = () => { prefs.speed = +b.dataset.speed; local('prefs', prefs); Voice.speed(prefs.speed); drawVoice(); }; });
   $('coach').onclick = e => {
     const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
     if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
@@ -689,7 +705,17 @@
   $('flip').onclick = () => { S.flip = !S.flip; draw(); };
   $('review').onclick = () => follow(advice());
   $('next').onclick = e => { if (e.target.closest('button')) follow(advice()); };
-  $('tomap').onclick = () => { clearTimeout(timer); Voice.stop(); $('map').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
+  // The side menu. The lesson pauses while it is open and goes on where it was when it closes.
+  const side = $('side');
+  let away = false;
+  $('more').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); side.showModal(); };
+  $('sideclose').onclick = () => side.close();
+  side.onclick = e => { if (e.clientX > side.getBoundingClientRect().right) side.close(); };
+  side.addEventListener('close', () => {
+    if (away) return void (away = false);
+    if (live() && S.phase === 'wait') timer = setTimeout(theirs, 500); else narrate();
+  });
+  $('tomap').onclick = () => { away = true; side.close(); clearTimeout(timer); Voice.stop(); $('map').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
   $('toboard').onclick = () => $('trainer').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
   $('route').onclick = e => { const b = e.target.closest('[data-route]'); if (b) { route = b.dataset.route; drawMap(); } };
   $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { open(b.dataset.id); $('trainer').scrollIntoView(); } };
@@ -756,9 +782,8 @@
     learnt();
     drawPick();
     Voice.on = prefs.voice;
-    Voice.claude = prefs.claude !== false;
+    Voice.choose(prefs.who || '');
     Voice.speed(prefs.speed);
-    $('speed').value = String(prefs.speed);
     Voice.onChange(drawVoice);
     if (was?.form) ['o-name', 'o-side', 'o-moves', 'find'].forEach((i, k) => { $(i).value = was.form[k]; });
     if (was?.S?.phase && LINES.has(was.S.id) && was.S.at <= LINES.get(was.S.id).steps.length) { Object.assign(S, was.S); draw(); if (S.phase === 'wait') timer = setTimeout(theirs, 600); }
@@ -794,6 +819,35 @@
     drawInstall();
   };
   drawInstall();
+
+  // ---------- screen always on ----------
+  // The browser lets go of the lock whenever the page is hidden, so it is asked again when the page comes back.
+  let lock = null;
+  const canLock = 'wakeLock' in navigator;
+  async function keepOn(asked) {
+    if (!prefs.awake || !canLock || lock || document.visibilityState !== 'visible') return drawAwake();
+    try {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { lock = null; drawAwake(); });
+      drawAwake();
+    } catch { drawAwake(asked ? 'This browser did not allow it.' : ''); }
+  }
+  function drawAwake(problem) {
+    $('awake').disabled = !canLock;
+    $('awake').setAttribute('aria-checked', canLock && !!prefs.awake);
+    $('awakenote').textContent = !canLock ? 'This browser cannot do it' : problem || 'While the trainer is open';
+  }
+  $('awake').onclick = () => {
+    prefs.awake = !prefs.awake;
+    local('prefs', prefs);
+    if (prefs.awake) return keepOn(true);
+    lock?.release();
+    lock = null;
+    drawAwake();
+  };
+  document.addEventListener('visibilitychange', () => keepOn());
+  addEventListener('pointerdown', () => { if (prefs.awake && !lock) keepOn(); }, true);
+  keepOn();
   connect().catch(() => {});
   Voice.connect($('slot')).catch(() => {});
 }

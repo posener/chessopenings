@@ -46,7 +46,7 @@ globalThis.Lessons = (() => {
       case 'b': return x === y && x > 0;
       case 'r': return (x === 0) !== (y === 0);
       case 'q': return (x === y || x === 0 || y === 0) && x + y > 0;
-      case 'k': return Math.max(x, y) === 1;
+      case 'k': return Math.max(x, y) === 1 || (y === 0 && x === 2 && FILE(a) === 4 && RANK(a) % 7 === 0); // a step, or castling
       default: {
         const up = p === 'P' ? -1 : 1;
         if (taking) return x === 1 && dy === up;
@@ -61,7 +61,8 @@ globalThis.Lessons = (() => {
     if (m.kind === 'weak') return null;
     if (!p) return 'no piece there';
     const enemy = board[b] && R.colour(board[b]) !== R.colour(p), slides = 'brq'.includes(p.toLowerCase());
-    const blocks = slides || p.toLowerCase() === 'p' ? between(a, b).filter(i => board[i]).length : 0;
+    const castle = p.toLowerCase() === 'k' && Math.abs(FILE(b) - FILE(a)) === 2;
+    const blocks = slides || castle || p.toLowerCase() === 'p' ? between(a, b).filter(i => board[i]).length : 0;
     if (m.kind === 'move') {
       for (let k = 1; k < m.path.length; k++) {
         const taking = k === 1 && enemy;
@@ -90,7 +91,7 @@ globalThis.Lessons = (() => {
     const who = NAMES[m.piece], twin = m.piece !== 'p' && san.replace(/[+#x=]/g, '').length > 3;
     return `${who[0].toUpperCase()}${who.slice(1)}${twin ? ' from ' + R.name(m.from) : ''} ${m.take ? 'takes' : 'to'} ${R.name(m.to)}${m.promo ? ' and becomes a ' + NAMES[m.promo] : ''}${end}`;
   }
-  const spoken = t => t.replace(/\b\d+\.(\.\.)?(?=[a-hNBRQKO])/g, '').replace(/\bO-O-O\b/g, 'castles long').replace(/\bO-O\b/g, 'castles short')
+  const spoken = t => t.replace(/([a-h][1-8]|O-O(-O)?)[+#]/g, '$1').replace(/\b\d+\.(\.\.)?(?=[a-hNBRQKO])/g, '').replace(/\bO-O-O\b/g, 'castles long').replace(/\bO-O\b/g, 'castles short')
     .replace(/\b([a-h])x([a-h])([1-8])\b/g, (_, p, f, r) => `${p.toUpperCase()} takes ${f.toUpperCase()}${r}`)
     .replace(/\b([NBRQK])[a-h]?x?([a-h])([1-8])\b/g, (_, p, f, r) => `${NAMES[p.toLowerCase()]} ${f.toUpperCase()}${r}`)
     .replace(/\b([a-h])([1-8])\b/g, (_, f, r) => f.toUpperCase() + r).replace(/\b([a-h])-(pawn|file)/g, (_, f, w) => `${f.toUpperCase()} ${w}`).replace(/’/g, "'");

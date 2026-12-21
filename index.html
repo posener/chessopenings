@@ -51,8 +51,15 @@ button,select{cursor:pointer}
 #line b,#line small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #line small{color:#e6cfe6;font-size:14px}
 .sq2{width:48px;min-height:48px;display:grid;place-items:center;border:2px solid #8b5c96;border-radius:6px;background:none;color:#fff;padding:0;flex:none}
-#voice[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#24102b}
-#voice[aria-pressed=false] .w{display:none}#voice[aria-pressed=true] .x{display:none}
+#side{margin:0 auto 0 0;width:min(340px,88%);height:100%;max-height:none;border-radius:0 12px 12px 0;padding:calc(18px + env(safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px)) calc(18px + env(safe-area-inset-left,0px))}
+#side[open]{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(-100%)}}
+#side>div{gap:12px}#side .btn{margin-top:6px}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:6px 12px;border:2px solid #8b5c96;border-radius:6px;background:none;color:#fff;font-weight:700;text-align:left}
+.row span{flex:1}.row small{display:block;font-size:13px;font-weight:400;color:#e6cfe6}.row[hidden]{display:none}.row:disabled{opacity:.5}
+.sw{flex:none;width:46px;height:28px;border-radius:14px;background:#2a0f31;border:2px solid #8b5c96;position:relative;transition:background .15s}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#e6cfe6;transition:transform .15s}
+[aria-checked=true] .sw{background:var(--hot);border-color:var(--hot)}[aria-checked=true] .sw::after{transform:translateX(18px);background:#24102b}
+.field{display:grid;gap:6px}.field[hidden]{display:none}.seg.three{grid-template-columns:repeat(3,1fr)}
 #slot{width:48px;height:48px;flex:none}
 
 #board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;border-radius:4px;overflow:hidden;user-select:none;-webkit-user-select:none}
@@ -198,7 +205,7 @@ form textarea{min-height:120px;resize:vertical}
 #top,#extra{display:none}
 #play{height:100%;display:flex;flex-direction:column;align-items:stretch;gap:8px}
 #boardwrap{align-self:center;flex:none;min-width:0;max-width:none;width:min(100%,calc(var(--tall,100cqh) - 278px),calc(100cqh - 188px))}
-#line{min-height:44px;padding:2px 12px}.sq2,#slot{width:46px;min-height:44px;height:44px}
+#line{min-height:44px;padding:2px 12px}.row{min-height:50px}.sq2,#slot{width:46px;min-height:44px;height:44px}
 #coach{flex:1;min-height:0;overflow-y:auto;padding:9px 13px;gap:4px;font-size:16px;line-height:1.38;overscroll-behavior:contain}
 .head{font-size:19px}.head small{font-size:15px}#acts{padding-top:2px}#acts button{min-height:40px;padding:4px 12px}.say{height:30px;margin-top:-4px}
 .open{grid-template-columns:84px minmax(0,1fr);grid-template-rows:none;gap:12px 16px}
@@ -222,9 +229,8 @@ form textarea{min-height:120px;resize:vertical}
   </div>
   <div id="play">
     <div id="bar">
-      <button class="sq2" id="tomap" aria-label="See the map" title="See the map"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="19" r="2"/><path d="M8 19h7.500a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H14M14 8V2.500l5.500 2.700z"/></svg></button>
+      <button class="sq2" id="more" aria-haspopup="dialog" aria-label="Menu" title="Menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></svg></button>
       <button id="line" aria-haspopup="dialog"><span><b id="l-name"></b><small id="l-sub"></small></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      <button class="sq2" id="voice" aria-pressed="false" aria-label="Read aloud"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.200a8.500 8.500 0 0 1 0 11.600"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
       <div id="slot" hidden></div>
     </div>
     <div id="boardwrap"><div id="board" role="group" aria-label="Chess board. Arrow keys move, Enter picks up and puts down."></div><svg id="marks" viewBox="0 0 8 8" aria-hidden="true"></svg></div>
@@ -250,11 +256,19 @@ form textarea{min-height:120px;resize:vertical}
     <div id="moves" aria-label="Moves so far"></div>
     <div id="foot"><button id="forget">Forget my progress here</button></div>
   </div>
-  <label id="whobox" hidden>Voice<select id="who"><option value="claude">Claude’s voice (shows a reading-aloud bar)</option><option value="device">This device’s voice (no bar)</option></select></label>
-  <label id="speedbox">Voice speed<select id="speed"><option value="0.8">Slow</option><option value="1" selected>Normal</option><option value="1.2">Fast</option></select></label>
-  <p id="voicenote" role="status"></p>
-  <div id="install" hidden><button id="installbtn" hidden>Install as an app</button><p id="installtip"></p></div>
   <button class="btn" id="close">Back to the board</button>
+</div></dialog>
+
+<dialog id="side" aria-label="Menu"><div>
+  <h2>Menu</h2>
+  <button class="row" id="tomap"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="19" r="2"/><path d="M8 19h7.500a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H14M14 8V2.500l5.500 2.700z"/></svg><span>See the map</span></button>
+  <button class="row" id="voice" role="switch" aria-checked="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.200a8.500 8.500 0 0 1 0 11.600"/></svg><span>Read aloud</span><i class="sw" aria-hidden="true"></i></button>
+  <div id="speedbox" class="field"><b id="speed-h">Voice speed</b><div class="seg three" role="group" aria-labelledby="speed-h"><button data-speed="0.8">Slow</button><button data-speed="1">Normal</button><button data-speed="1.2">Fast</button></div></div>
+  <label id="whobox" hidden>Voice<select id="who"></select></label>
+  <p id="voicenote" role="status"></p>
+  <button class="row" id="awake" role="switch" aria-checked="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg><span>Screen always on<small id="awakenote">While the trainer is open</small></span><i class="sw" aria-hidden="true"></i></button>
+  <div id="install" hidden><button id="installbtn" hidden>Install as an app</button><p id="installtip"></p></div>
+  <button class="btn" id="sideclose">Back to the board</button>
 </div></dialog>
 
 <section class="band" id="map" aria-labelledby="map-h">
@@ -302,6 +316,7 @@ form textarea{min-height:120px;resize:vertical}
 <script src="openings.js"></script>
 <script src="lessons.js"></script>
 <script src="course.js"></script>
+<script src="voice/clips.js"></script>
 <script src="voice.js"></script>
 <script src="app.js"></script>
 </body>
