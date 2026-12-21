@@ -1,0 +1,776 @@
+// The trainer: lessons on a board, drawn and spoken reasons, spaced repetition, saved progress.
+{
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const DAYS = [0, 1, 3, 7, 16, 35, 90]; // gap after reaching each level
+  const R = Rules, L = Lessons;
+
+  // ---------- pieces ----------
+  const ART = {
+    p: ['M22.5 9a5.2 5.2 0 0 1 3.3 9.2C29.5 20 31 24 29.500 28c3.500 2 6 5.500 6 11h-26c0-5.500 2.500-9 6-11-1.500-4 0-8 3.700-9.800A5.200 5.200 0 0 1 22.500 9z', 'M15.500 28.500h14'],
+    r: ['M10 39h25v-4h-3.500L30 19l4-3V8h-5v3.500h-4V8h-5v3.500h-4V8h-5v8l4 3-1.500 16H10z', 'M15 19h15M13.500 35h18'],
+    n: ['M12 39h23.500c.5-10-.5-17-3.500-22-2.800-4.600-6.500-7-11-7.500L19 5l-3 4.500c-2.700 1.500-4.300 4.500-5 8L7 25c-.8 1.800.5 4.500 2.500 5 1.500.4 3-.3 4-1.500 2-1 4.500-1.500 7-2-1 3.500-7.500 5.500-8.500 12.500z', 'M16.500 14.500v2M10 26l1-1M26 14c4 4 5.500 11 5.500 21'],
+    b: ['M22.500 10c5 4 9 8.500 9 14 0 3.500-1.500 6-3.500 8l1 3h6v4H10v-4h6l1-3c-2-2-3.500-4.500-3.500-8 0-5.500 4-10 9-14zM20 7.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0', 'M22.500 17v8M18.500 21h8M17 32h11'],
+    q: ['M11 39h23v-4h-2l-1-4 6-16-8 8-1.500-12-5 11-5-11L16 23l-8-8 6 16-1 4h-2zM5.800 12.800a2.200 2.200 0 1 0 4.400 0a2.200 2.200 0 1 0-4.400 0M15.300 9a2.200 2.200 0 1 0 4.400 0a2.200 2.200 0 1 0-4.400 0M25.300 9a2.200 2.200 0 1 0 4.400 0a2.200 2.200 0 1 0-4.400 0M34.800 12.800a2.200 2.200 0 1 0 4.400 0a2.200 2.200 0 1 0-4.400 0', 'M14 31h17M13 35h19'],
+    k: ['M22.500 13c2.500 0 4 2 3.500 5 2-2 4-2.500 6-2.500 3.500 0 6 2.500 6 6 0 4-3 7-6.500 9.500l.5 4h2v4H11v-4h2l.5-4C10 28.500 7 25.500 7 21.500c0-3.500 2.500-6 6-6 2 0 4 .5 6 2.500-.5-3 1-5 3.500-5zM21 13V10h-3V7h3V4h3v3h3v3h-3v3z', 'M13.500 31h18M13 35h19M22.500 19v11'],
+  };
+  $('defs').innerHTML = Object.entries(ART).map(([k, [body, lines]]) => ['w', 'b'].map(c => {
+    const [fill, edge, mark] = c === 'w' ? ['#fff', '#24102b', '#24102b'] : ['#2a1232', '#12051a', '#e9cfe4'];
+    return `<symbol id="${c + k}" viewBox="0 0 45 45"><path d="${body}" fill="${fill}" stroke="${edge}" stroke-width="1.7" stroke-linejoin="round"/><path d="${lines}" fill="none" stroke="${mark}" stroke-width="1.600" stroke-linecap="round"/></symbol>`;
+  }).join('')).join('');
+  const NAMES = L.NAMES;
+  const ref = p => '#' + R.colour(p) + p.toLowerCase();
+
+  // ---------- lines ----------
+  const notes = new Map(); // position + move -> {ask, why}; shared by every line that gets there
+  let LINES = new Map(); // one entry for each line and colour, under the key its progress is stored by
+  let own = new Map(); // id -> {name, side, moves, gone, last}
+  const other = c => (c === 'w' ? 'b' : 'w'), colour = c => (c === 'w' ? 'White' : 'Black');
+
+  // Reads moves with {notes}, forgiving PGN headers, move numbers, variations and results.
+  function parse(text) {
+    let t = text.replace(/^\s*\[[^\]]*\]\s*$/gm, ' ').replace(/;[^\n]*/g, ' ');
+    const kept = [];
+    t = t.replace(/\{([^}]*)\}/g, (_, n) => ` {${kept.push(n.trim()) - 1}} `);
+    while (/\([^()]*\)/.test(t)) t = t.replace(/\([^()]*\)/g, ' ');
+    t = t.replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?|…/g, ' ').replace(/(^|\s)(1-0|0-1|1\/2-1\/2|\*)(?=\s|$)/g, ' ');
+    const steps = [];
+    let s = R.load(), path = '';
+    for (const w of t.split(/\s+/).filter(Boolean)) {
+      const n = /^\{(\d+)\}$/.exec(w);
+      if (n) { if (steps.length) steps.at(-1).note = L.split(kept[+n[1]].replace(/\[%[^\]]*\]/g, '').trim()); continue; }
+      const m = R.find(s, w);
+      if (!m) return { error: `“${w.slice(0, 12)}” is not a legal move after ${steps.length ? number(steps.length - 1) + steps.at(-1).san : 'the start'}.` };
+      const san = R.san(s, m);
+      path += ' ' + san;
+      const next = R.make(s, m);
+      steps.push({ m, san, path, before: s, after: next, by: s.turn, k: R.fen(s).split(' ').slice(0, 2).join(' ') + san, words: L.words(m, san) });
+      s = next;
+    }
+    return { steps };
+  }
+  const number = i => (i >> 1) + 1 + (i % 2 ? '...' : '.');
+
+  function build() {
+    LINES = new Map();
+    for (const o of OPENINGS) for (const l of o.lines) {
+      const { steps } = parse(l.moves);
+      steps.forEach(x => { if (x.note) notes.set(x.k, x.note); });
+      for (const side of 'wb') if (l.key[side]) LINES.set(l.key[side], { id: l.key[side], name: l.name, side, group: o.name, idea: o[side === 'w' ? 'white' : 'black'], plan: l.plan[side], steps, base: l });
+    }
+    for (const [id, l] of own) {
+      if (l.gone) continue;
+      const { steps } = parse(l.moves);
+      if (!steps?.length) continue;
+      const base = { id };
+      for (const side of [l.side, other(l.side)]) LINES.set(side === l.side ? id : id + '~' + side, { id: side === l.side ? id : id + '~' + side, name: l.name, side, group: 'Your own lines', steps, base, own: id });
+    }
+  }
+  const noteOf = x => (x.note?.why || x.note?.ask ? x.note : notes.get(x.k)) || {};
+  // Where a lesson stands on the map: its level, its short label and why to learn it.
+  const spots = new Map(Course.LEVELS.flatMap((v, n) => [...'wb'].flatMap(c => v[c].steps.map(([id, label, why], k) => [id, { level: n + 1, side: c, label, why, k }]))));
+  const label = l => spots.get(l.id)?.label || l.name;
+  const as = l => `${spots.has(l.id) ? `Level ${spots.get(l.id).level}, as ` : 'As '}${colour(l.side)}`;
+
+  // The name of the road after n moves, and whether it is still the main line of its opening.
+  function road(l, n) {
+    let now = null;
+    for (let i = 0; i < n; i++) {
+      const t = Course.NAMES[l.steps[i].path.trim()];
+      if (t) now = { name: t.replace('*', ''), main: !now || (now.main && t[0] === '*'), at: i };
+    }
+    return now;
+  }
+  // What to say when move i names the road, or when another lesson turns off there.
+  function fork(l, i) {
+    const was = road(l, i), now = road(l, i + 1), named = now?.at === i, from = i ? l.steps[i - 1].path : '', alts = new Map();
+    if (!now || (!named && !was)) return null;
+    for (const x of LINES.values()) {
+      const y = x.steps[i], t = y && Course.NAMES[y.path.trim()];
+      if (t && y.san !== l.steps[i].san && (i ? x.steps[i - 1].path : '') === from) alts.set(y.san, { text: number(i) + y.san, words: y.words, name: t.replace('*', ''), m: y.m });
+    }
+    const others = alts.size > 2 ? [] : [...alts.values()];
+    if (!named && !others.length) return null;
+    const first = !named ? `Still the ${now.name}.` : !was ? `This is now the ${now.name}.` : now.main ? `Still the main line, now called the ${now.name}.`
+      : was.main ? `Until here it was the main line of the ${was.name}. From now on it is the ${now.name}.` : `From now on it is the ${now.name}, a branch of the ${was.name}.`;
+    const beats = [{ parts: [{ text: first }], say: L.spoken(first), marks: [], road: true }];
+    if (others.length) {
+      const marks = others.map(o => ({ kind: 'other', path: [o.m.from, o.m.to] })), list = k => others.map(o => (k ? o.words.toLowerCase() : o.text) + (o.name.includes(o.text) ? ', in another lesson' : ` is the ${o.name}`)).join(' and ');
+      beats.push({ parts: [{ text: others.length > 1 ? 'Other roads: ' : 'The other road: ' }, { text: list(false), marks }, { text: '.' }], say: L.spoken(`${others.length > 1 ? 'The other roads' : 'The other road'}: ${list(true)}.`), marks, road: true });
+    }
+    return beats;
+  }
+  const twinOf = l => [...LINES.values()].find(x => x.base === l.base && x.side !== l.side);
+
+  // ---------- saved progress ----------
+  // prog: id -> {box, due, last, runs, seen, told, won, bad, miss:{ply:count}}. Box 0 is learned but never recalled;
+  // told: heard with reasons; won: trained without a miss at least once; bad: misses in the last run.
+  let prog = new Map(), store = null;
+  const local = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('openings.' + k)); localStorage.setItem('openings.' + k, JSON.stringify(v)); } catch { return null; } };
+  prog = new Map(Object.entries(local('progress') || {}));
+  own = new Map(Object.entries(local('own') || {}));
+  const keep = () => { local('progress', Object.fromEntries(prog)); local('own', Object.fromEntries(own)); };
+  const dayStart = (plus = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + plus); return d.getTime(); };
+  const isDue = id => { const p = prog.get(id); return !!p?.seen && p.due < dayStart(1); };
+
+  // One write at a time for each document; the newest value wins.
+  const busy = new Map();
+  async function push(kind, id) {
+    if (!store?.[kind].ready) return;
+    const key = kind + id;
+    if (busy.has(key)) { busy.set(key, true); return; }
+    busy.set(key, false);
+    try {
+      await store[kind].col.doc(id).set((kind === 'prog' ? prog : own).get(id));
+      safe();
+    } catch (e) {
+      $('save').textContent = 'Saving to your account failed, so the latest progress is only in this browser.';
+    }
+    const more = busy.get(key);
+    busy.delete(key);
+    if (more) push(kind, id);
+  }
+  function put(kind, id, value) {
+    (kind === 'prog' ? prog : own).set(id, { ...value, last: Date.now() });
+    keep();
+    push(kind, id);
+  }
+  const safe = () => { $('save').textContent = 'Progress is saved to your account, so it follows you to other devices.'; };
+  async function connect() {
+    if (!window.claude?.use) return;
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+    const me = await user?.id();
+    if (!db || !me) return;
+    store = { prog: { col: db.collection('data/users/' + me) }, own: { col: db.collection('data/users/' + me + '/lists/own') } };
+    for (const kind of ['prog', 'own']) {
+      store[kind].col.onSnapshot(snap => {
+        const mine = kind === 'prog' ? prog : own, there = new Map(snap.docs.map(d => [d.id, d.data()]));
+        let changed = false;
+        for (const [id, v] of there) if ((v.last || 0) > (mine.get(id)?.last || 0)) { mine.set(id, v); changed = true; }
+        if (!snap.metadata.fromCache && !store[kind].ready) {
+          store[kind].ready = true;
+          for (const [id, v] of mine) if ((v.last || 0) > (there.get(id)?.last || 0)) push(kind, id);
+          if (there.size) safe();
+        }
+        if (changed) { keep(); if (kind === 'own') { build(); drawPick(); } learnt(); drawList(); drawTop(); if (S.phase === 'advice' && !S.at) suggest(); }
+      }, () => { store[kind].ready = false; $('save').textContent = 'Your account storage is not reachable, so progress is kept in this browser.'; });
+    }
+  }
+
+  // Moves already explained to this player for this colour are not explained again at length.
+  // `told` marks a finished explained lesson; `seen` alone can come from the first version, which had none.
+  let known = new Set();
+  function learnt() {
+    known = new Set();
+    for (const l of LINES.values()) if (prog.get(l.id)?.told) l.steps.forEach(x => known.add(l.side + x.k));
+  }
+
+  // ---------- lesson ----------
+  // phase: advice (what to do next), intro (the idea), ask (your problem to solve), why (your move explained),
+  // opp (their move explained), wait, end (the plan from here).
+  // at: moves played so far. view: the position on show while looking back, -1 for the live one.
+  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, phase: 'advice', slips: 0, tries: 0, missed: [], flip: false, msg: null, sel: -1, show: 0, lit: false, lights: 0, result: '' };
+  const prefs = { voice: true, speed: 1, ...local('prefs') };
+  const heard = new Set(); // openings already introduced in this visit
+  let timer = 0, beats = [], beat = -1, only = null;
+  const line = () => LINES.get(S.id);
+  const step = () => line().steps[S.at];
+  const live = () => S.view < 0;
+  const shown = () => (live() ? S.at : S.view);
+  const stateAt = n => (n ? line().steps[n - 1].after : line().steps[0].before);
+  const mine = () => step()?.by === line().side && !['end', 'advice'].includes(S.phase);
+
+  function start(id, mode) {
+    clearTimeout(timer);
+    Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, lit: false, lights: 0, flip: false, result: '', phase: 'intro' });
+    const l = line();
+    if (mode === 'drill' || !l.idea || (heard.has(l.group + l.side) && heard.size)) return begin();
+    show();
+  }
+  function begin() {
+    heard.add(line().group + line().side);
+    S.phase = mine() ? 'ask' : 'wait';
+    show();
+    if (S.phase === 'wait') timer = setTimeout(theirs, 500);
+  }
+  function advance(phase, quick) {
+    const m = step().m;
+    Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, lit: false, sel: -1, msg: null, phase });
+    show(quick ? null : m);
+  }
+  // The other side answers, or the line is over.
+  function theirs() {
+    clearTimeout(timer);
+    if (!step()) return finish();
+    if (S.mode === 'drill' && !line().steps[S.at + 1]) { const m = step().m; Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, lit: false, sel: -1, msg: null, phase: 'wait' }); return finish(m); }
+    const skip = S.mode === 'drill' || (known.has(line().side + step().k) && !prog.get(S.id)?.told);
+    advance(skip && line().steps[S.at + 1] ? 'ask' : 'opp');
+  }
+  // The main button, and what the voice does by itself when a part is finished.
+  function next() {
+    clearTimeout(timer);
+    if (!live()) return look(S.view + 1);
+    if (S.phase === 'intro') return begin();
+    if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
+    if (S.phase === 'why' || S.phase === 'wait') return theirs();
+    if (S.phase === 'ask') return S.mode === 'learn' ? played() : null;
+    if (S.phase === 'end') { S.phase = 'advice'; return show(); }
+    follow(advice(S.at > 0));
+  }
+  function played(quick) {
+    const skip = S.mode === 'drill' || (known.has(line().side + step().k) && !prog.get(S.id)?.told);
+    advance(skip ? 'wait' : 'why', quick);
+    if (skip) timer = setTimeout(theirs, 650);
+  }
+  function attempt(from, to, quick) {
+    const x = step();
+    if (!mine()) return;
+    S.sel = -1;
+    if (S.phase !== 'ask') S.phase = 'ask';
+    if (x.m.from === from && x.m.to === to) return played(quick);
+    const s = stateAt(S.at), tried = R.legal(s).find(m => m.from === from && m.to === to);
+    if (!tried) return draw();
+    const san = R.san(s, tried), path = x.path.slice(0, x.path.lastIndexOf(' ') + 1) + san, words = L.words(tried, san);
+    const twin = [...LINES.values()].find(l => l.side === line().side && l.steps[S.at]?.path === path), loss = punish(s, tried);
+    if (S.mode === 'drill') {
+      // Training explains nothing: it only says the move is not this line's.
+      if (!twin) slip();
+      S.msg = { text: twin ? `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.` : `${words} is not this line’s move. Try again.${S.lit || !noteOf(x).ask ? '' : ' The light bulb explains the position.'}` };
+    } else if (twin) S.msg = { text: `${words} is a good move too. It belongs to another lesson: ${twin.name}. Look for a different one here.` };
+    else S.msg = loss || { text: `${words} is possible, but it does not solve the problem.` };
+    show();
+    $('board').querySelector(`[data-i="${from}"]`)?.classList.add('no');
+  }
+  // If the moved piece can simply be won, say by what.
+  const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
+  function gain(s, sq) {
+    const takes = R.legal(s).filter(m => m.to === sq).sort((a, b) => WORTH[a.piece] - WORTH[b.piece])[0];
+    return takes ? Math.max(0, WORTH[s.board[sq].toLowerCase()] - gain(R.make(s, takes), sq)) : 0;
+  }
+  function punish(s, m) {
+    const after = R.make(s, m), won = gain(after, m.to) - (m.take && !m.ep ? WORTH[s.board[m.to].toLowerCase()] : 0);
+    if (won <= 0) return null;
+    const by = R.legal(after).filter(x => x.to === m.to).sort((a, b) => WORTH[a.piece] - WORTH[b.piece])[0];
+    return { text: `${L.words(m, R.san(s, m))} loses material. The ${NAMES[by.piece]} on ${R.name(by.from)} can take it.`, marks: [{ kind: 'attack', path: [by.from, m.to] }, { kind: 'weak', path: [m.to] }] };
+  }
+  function slip() {
+    if (!S.missed.includes(S.at)) { S.slips++; S.missed.push(S.at); }
+    S.tries++;
+  }
+  // The light bulb: explains the position, never the move. It does not count as a miss.
+  function hint() {
+    if (!S.lit) { S.lit = true; S.lights++; S.msg = null; return show(); }
+    clearTimeout(timer);
+    narrate(true);
+  }
+  // After three wrong tries the move itself can be shown.
+  function reveal() {
+    slip();
+    S.show = 2;
+    S.msg = { text: `This line plays ${step().words.toLowerCase()}.` };
+    show();
+  }
+  function finish(moved) {
+    if (S.phase === 'end') return;
+    S.phase = 'end';
+    const p = prog.get(S.id), box = p?.box || 0, was = p?.seen;
+    if (S.mode === 'learn') {
+      if (!was) put('prog', S.id, { box: 0, due: dayStart(), runs: 0, miss: {}, seen: true, told: true });
+      else if (!p.told) put('prog', S.id, { ...p, told: true });
+    } else {
+      const miss = { ...p?.miss };
+      let to = box, due = p?.due;
+      if (!S.slips) {
+        for (const k in miss) if (--miss[k] < 1) delete miss[k];
+        if (!was || isDue(S.id)) { to = Math.min(6, box + 1); due = dayStart(DAYS[to]); }
+      } else {
+        S.missed.forEach(i => { miss[i] = (miss[i] || 0) + 1; });
+        to = Math.max(1, S.slips > 1 ? box - 2 : box - 1);
+        due = dayStart(DAYS[to]);
+      }
+      put('prog', S.id, { box: to, due, runs: (p?.runs || 0) + 1, miss, seen: true, told: !!p?.told, bad: S.slips, won: !S.slips || !!p?.won });
+      const d = Math.round((due - dayStart()) / 864e5);
+      S.result = `Back ${d < 1 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`}`;
+    }
+    learnt();
+    show(moved);
+    drawList();
+    drawTop();
+  }
+
+  const dueIds = () => [...LINES.keys()].filter(isDue);
+  const often = l => Object.entries(prog.get(l.id)?.miss || {}).filter(([i, n]) => n > 1 && l.steps[i]).sort((a, b) => b[1] - a[1])[0];
+  const weak = l => prog.get(l.id)?.bad > 2 || !!often(l);
+  // The next new lesson: level by level, the colour you are playing first, then the other one.
+  function nextNew(c) {
+    for (const v of Course.LEVELS) for (const side of [c, other(c)]) {
+      const x = v[side].steps.find(([id]) => !prog.get(id)?.seen);
+      if (x) return LINES.get(x[0]);
+    }
+  }
+  // What to do next, and why. `done` means right after a lesson, when its result counts too.
+  function advice(done) {
+    const l = line();
+    if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now train it', why: 'You have heard the reasons. Now play the moves with no help. That is what makes them stay.', go: 'Train' };
+    if (done && S.slips) return S.slips > 2 || often(l)
+      ? { l, mode: 'learn', title: 'Hear this one again', why: 'Go through the reasons once more before you move on. Then the moves will follow from them.', go: 'Learn it again' }
+      : { l, mode: 'drill', title: 'One more try', why: 'You were close. When you find every move, you are ready for the next line.', go: 'Train again' };
+    const ready = done ? 'You found every move, so you can move on. ' : '';
+    const back = dueIds().map(id => LINES.get(id)).filter(x => !done || x.id !== l.id)
+      .sort((a, b) => weak(b) - weak(a) || prog.get(a.id).box - prog.get(b.id).box || prog.get(a.id).due - prog.get(b.id).due)[0];
+    if (back) {
+      const p = prog.get(back.id), m = often(back), days = Math.round((Date.now() - (p.last || 0)) / 864e5), title = `Go back to: ${label(back)}`;
+      if (!p.told && !p.won) return { l: back, mode: 'learn', back: true, title, why: `${ready}You met this line without its reasons. Hear why each move is played.`, go: 'Learn it' };
+      if (weak(back)) return { l: back, mode: 'learn', back: true, title, why: m ? `${ready}You keep missing ${number(+m[0])}${back.steps[m[0]].san} there. Hear the reason again, then try it.` : `${ready}You missed ${p.bad} moves there last time. Hear the reasons again, then try it.`, go: 'Learn it' };
+      if (!p.won) return { l: back, mode: 'drill', back: true, title, why: `${ready}You have not trained this one without a mistake yet. Do that before you start a new line.`, go: 'Train' };
+      return { l: back, mode: 'drill', back: true, title, why: `${ready}${days > 1 && days < 400 ? `You last played it ${days} days ago.` : 'You have not played it for a while.'} One run now keeps it fresh.`, go: 'Train' };
+    }
+    const n = nextNew(l.side);
+    if (n) {
+      const to = spots.get(n.id), from = spots.get(l.id), over = done && from && (to.level !== from.level || to.side !== from.side);
+      const passed = over && Course.LEVELS[from.level - 1][from.side].steps.every(([id]) => prog.get(id)?.seen);
+      return { l: n, mode: 'learn', title: `Next: ${to.label}`, why: `${passed ? `That was the last line of level ${from.level} as ${colour(from.side)}. ` : ready}${to.why}`, go: 'Start' };
+    }
+    const soon = [...LINES.values()].filter(x => prog.get(x.id)?.seen).sort((a, b) => prog.get(a.id).due - prog.get(b.id).due)[0], d = soon ? Math.round((prog.get(soon.id).due - dayStart()) / 864e5) : 0;
+    return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. The next one comes back ${d === 1 ? 'tomorrow' : `in ${d} days`}: ${label(soon || l)}.`, go: 'Train it now' };
+  }
+  // The opening screen: the suggested lesson, before anything is played.
+  function suggest() {
+    const a = advice();
+    Object.assign(S, { id: a.l.id, mode: a.mode, at: 0, view: -1, phase: 'advice' });
+    show();
+  }
+  function follow(a) {
+    start(a.l.id, a.mode);
+    if (Math.abs($('trainer').getBoundingClientRect().top) > 1) $('trainer').scrollIntoView();
+  }
+
+  // ---------- what the teacher says ----------
+  // A beat is one sentence: what is shown, what is said, and what is drawn while it is said.
+  const fromText = t => L.read(t || '').map(parts => ({ parts, say: L.spoken(L.plain(parts)), marks: parts.flatMap(p => p.marks || []) }));
+  const sayOnly = say => ({ say: L.spoken(say), silent: true, marks: [] });
+  function script() {
+    const l = line(), x = step(), last = l.steps[S.at - 1], you = colour(l.side), they = colour(other(l.side)), out = { head: '', sub: '', beats: [], tail: '' };
+    if (!live()) {
+      const v = l.steps[S.view - 1];
+      if (!v) return { ...out, head: 'The starting position' };
+      const n = noteOf(v);
+      return { ...out, head: v.words, sub: number(S.view - 1) + v.san, beats: [...fromText(n.why || 'There is no note for this move.'), ...(fork(l, S.view - 1) || [])] };
+    }
+    if (S.phase === 'advice') {
+      const a = advice(S.at > 0);
+      return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'See the map']] };
+    }
+    if (S.phase === 'intro') return { ...out, acts: [['next', 'Start']], head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
+    if (S.phase === 'wait') return { ...out, head: S.at && last.by === l.side ? `Yes. ${last.words}` : `You play ${you}`, beats: S.at && last.by === l.side && S.mode === 'learn' ? fromText(noteOf(last).why) : [], quiet: true };
+    if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, beats: [...fromText(noteOf(last).why || 'There is no note for this move.'), ...(fork(l, S.at - 1) || [])] };
+    if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...fromText(noteOf(last).why), ...(fork(l, S.at - 1) || [])] };
+    if (S.phase === 'ask') {
+      const n = noteOf(x), from = last && last.by !== l.side && (S.mode === 'drill' || known.has(l.side + last.k)) ? `${they} played ${last.words.toLowerCase()}.` : '';
+      const train = S.mode === 'drill', told = train ? (S.lit ? fromText(n.ask) : []) : fromText(n.ask);
+      const b = [...(from && !(train && S.lit) ? [sayOnly(from)] : []), ...told];
+      out.head = train ? 'Your move' : `Your move as ${you}`;
+      out.sub = train ? `Train, as ${you}` : '';
+      out.was = from;
+      out.reveal = train && S.tries >= 3 && S.show < 2;
+      if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.text), marks: S.msg.marks || [] }] };
+      if (!train) { out.tail = `<p class="so"><span>${esc(x.words)}</span></p>`; b.push(sayOnly(`So, ${x.words.toLowerCase()}.`)); }
+      return { ...out, beats: b };
+    }
+    const plan = fromText(l.plan);
+    if (S.mode === 'learn') return { ...out, head: 'Your plan from here', beats: plan, acts: [['next', 'What next?']] };
+    const head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
+    const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
+    return { ...out, head, sub: S.result, was: S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}. ${lights}` : lights, beats: [sayOnly(`${head}. ${S.result}.`)], acts: [['next', 'What next?']] };
+  }
+
+  function show(moved) {
+    only = null;
+    beat = -1;
+    draw(moved);
+    narrate();
+  }
+  // Reads the current part. In a lesson the voice also moves on by itself.
+  function narrate(asked) {
+    const t = script(), list = t.speak || beats;
+    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) return Voice.stop();
+    if (!Voice.touched && !asked) return;
+    const here = JSON.stringify([S.id, S.at, S.phase, S.view]);
+    Voice.say(list.map(b => b.say), {
+      line: i => { beat = t.speak ? -1 : i; drawBeat(); },
+      fail: () => { beat = -1; drawBeat(); },
+      done: () => {
+        beat = -1;
+        drawBeat();
+        if (Voice.on && live() && (S.phase === 'end' || (S.mode === 'learn' && ['intro', 'why', 'opp'].includes(S.phase))) && here === JSON.stringify([S.id, S.at, S.phase, S.view])) timer = setTimeout(next, 450);
+      },
+    });
+  }
+
+  // ---------- drawing ----------
+  const flipped = () => (line().side === 'b') !== S.flip;
+  const place = i => { const [c, r] = [i % 8, i >> 3]; return flipped() ? [7 - c, 7 - r] : [c, r]; };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function drawBoard(moved) {
+    const n = shown(), s = stateAt(n), last = n ? line().steps[n - 1].m : null, x = live() ? step() : null;
+    const myTurn = live() && mine() && S.phase !== 'why', focus = document.activeElement?.dataset?.i;
+    const targets = S.sel >= 0 ? R.legal(s).filter(m => m.from === S.sel) : [];
+    let html = '';
+    for (let k = 0; k < 64; k++) {
+      const i = flipped() ? 63 - k : k, p = s.board[i], dark = ((i >> 3) + i) % 2, can = myTurn && p && R.colour(p) === s.turn;
+      const c = ['sq', dark && 'd', last && (last.from === i || last.to === i) && 'last', S.sel === i && 'sel', can && 'mine',
+        S.show === 1 && x?.m.from === i && 'nudge', targets.some(m => m.to === i) && 'to' + (p ? ' full' : '')].filter(Boolean).join(' ');
+      const label = R.name(i) + (p ? `, ${R.colour(p) === 'w' ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}` : '');
+      html += `<button class="${c}" data-i="${i}" tabindex="${k === 0 ? 0 : -1}" aria-label="${label}">${p ? `<svg class="pc"><use href="${ref(p)}"/></svg>` : ''}${k % 8 === 0 ? `<i class="r">${8 - (i >> 3)}</i>` : ''}${k > 55 ? `<i class="f">${'abcdefgh'[i % 8]}</i>` : ''}</button>`;
+    }
+    $('board').innerHTML = html;
+    if (focus) { const b = $('board').querySelector(`[data-i="${focus}"]`); b.tabIndex = 0; b.focus({ preventScroll: true }); }
+    if (moved && !calm.matches) {
+      const [fx, fy] = place(moved.from), [tx, ty] = place(moved.to), sq = $('board').querySelector(`[data-i="${moved.to}"]`), el = sq.querySelector('.pc'), w = sq.offsetWidth;
+      // Above the arrows only while it slides in, so the arrows stay visible afterwards.
+      sq.style.zIndex = 4;
+      const run = el?.animate([{ transform: `translate(${(fx - tx) * w}px,${(fy - ty) * w}px)` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      if (run) run.onfinish = run.oncancel = () => { sq.style.zIndex = ''; };
+      else sq.style.zIndex = '';
+    }
+  }
+  const INK = { attack: '#e02f25', xray: '#e02f25', weak: '#e02f25', guard: '#1f6fe5', move: '#1c9a4b', other: '#6b5a70', spot: '#3f1749' };
+  function drawMark(m) {
+    const c = INK[m.kind], pts = m.path.map(i => place(i).map(v => v + .5));
+    if (m.kind === 'spot' || m.kind === 'weak') {
+      const [x, y] = pts[0];
+      return `<rect x="${x - .44}" y="${y - .44}" width=".88" height=".88" rx=".16" fill="none" stroke="#fff" stroke-width=".15"/><rect x="${x - .44}" y="${y - .44}" width=".88" height=".88" rx=".16" fill="none" stroke="${c}" stroke-width=".085"/>`;
+    }
+    return pts.slice(1).map(([bx, by], k) => {
+      const [ax, ay] = pts[k], len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len;
+      const P = (d, o) => `${(ax + ux * d - uy * o).toFixed(3)},${(ay + uy * d + ux * o).toFixed(3)}`, a = k ? .1 : .3, e = len - .2;
+      const shaft = `M${P(a, 0)}L${P(m.kind === 'guard' ? e - .1 : e - .26, 0)}`, dash = m.kind === 'move' || m.kind === 'other' ? ' stroke-dasharray=".2 .12"' : m.kind === 'xray' ? ' stroke-dasharray=".06 .16"' : '';
+      const tip = m.kind === 'guard' ? (([x, y]) => `<circle cx="${x}" cy="${y}" r=".15" fill="${c}" stroke="#fff" stroke-width=".045"/>`)(P(e, 0).split(',')) : `<polygon points="${P(e - .3, .2)} ${P(e, 0)} ${P(e - .3, -.2)}" fill="${c}" stroke="#fff" stroke-width=".045" stroke-linejoin="round"/>`;
+      return `<path d="${shaft}" stroke="#fff" stroke-width=".175" stroke-linecap="round"/><path d="${shaft}" stroke="${c}" stroke-width=".11" stroke-linecap="${dash ? 'butt' : 'round'}"${dash}/>${tip}`;
+    }).join('');
+  }
+  function playArrow(m) {
+    const [ax, ay] = place(m.from).map(v => v + .5), [bx, by] = place(m.to).map(v => v + .5);
+    const len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len;
+    const P = (d, o) => `${ax + ux * d - uy * o},${ay + uy * d + ux * o}`, e = len - .08;
+    return `<polygon points="${[P(.3, .09), P(e - .38, .09), P(e - .38, .25), P(e, 0), P(e - .38, -.25), P(e - .38, -.09), P(.3, -.09)].join(' ')}" fill="#ffc933" stroke="#3f1749" stroke-width=".05" stroke-linejoin="round" opacity=".95"/>`;
+  }
+  // Draws what is being said, or everything in the text when nobody is speaking.
+  function drawBeat() {
+    const t = S.msg && live() && S.phase === 'ask' && (S.msg.marks || S.mode !== 'drill') ? S.msg.marks || [] : null;
+    const list = only || t || (beat >= 0 ? beats[beat]?.marks || [] : beats.flatMap(b => b.marks)), seen = new Set();
+    const x = live() && S.phase === 'ask' && mine() ? step() : null, arrow = x && (S.mode === 'learn' || S.show > 1) && !only;
+    const order = { spot: 0, weak: 0, other: 1, move: 1, guard: 2, attack: 3, xray: 3 };
+    $('marks').innerHTML = (arrow ? playArrow(x.m) : '') + list.filter(m => { const k = m.kind + m.path; return !seen.has(k) && seen.add(k); }).sort((a, b) => order[a.kind] - order[b.kind]).map(drawMark).join('');
+    $('coach').classList.toggle('saying', beat >= 0 && !beats[beat]?.silent);
+    $('coach').querySelectorAll('.s').forEach(e => {
+      const on = +e.dataset.k === beat;
+      e.classList.toggle('on', on);
+      if (on) { const c = $('coach'), top = e.offsetTop - c.offsetTop; if (top < c.scrollTop || top + e.offsetHeight > c.scrollTop + c.clientHeight) c.scrollTop = top - 8; }
+    });
+    $('coach').querySelectorAll('.mk').forEach(e => e.classList.toggle('on', only === marksOf(e)));
+  }
+  const marksOf = e => beats[e.dataset.b]?.parts[e.dataset.p]?.marks;
+
+  const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.200a8.500 8.500 0 0 1 0 11.600"/></svg></button>';
+  const FORK = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14C12 9 6 10 6 4M12 14c0-5 6-4 6-10M3.500 6.500L6 4l2.500 2.500M15.500 6.500L18 4l2.500 2.500"/></svg>';
+  function drawCoach(short) {
+    const t = script(), acts = t.acts || [];
+    beats = short ? t.beats.slice(0, -1) : t.beats;
+    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
+    const words = said(false), roads = said(true);
+    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg || t.reveal ? `<p class="bad">${t.msg ? esc(t.msg.text) : ''}${t.reveal ? ` <button class="more" data-act="reveal">Show the move</button>` : ''}</p>` : ''}${t.tail}${acts.length ? `<div id="acts">${acts.map(([a, n], i) => `<button data-act="${a}"${i ? '' : ' class="first"'}>${n}</button>`).join('')}</div>` : ''}`;
+    $('coach').scrollTop = 0;
+    // Keep the words on the screen: a little smaller before they have to scroll.
+    $('coach').style.fontSize = '';
+    for (let px = 16; px >= 14 && $('coach').scrollHeight > $('coach').clientHeight + 1; px--) $('coach').style.fontSize = px + 'px';
+    // Still too long: leave out the other roads, the least important part.
+    if (!short && beats.at(-1)?.road && beats.at(-1).marks.length && $('coach').scrollHeight > $('coach').clientHeight + 1) return drawCoach(true);
+    const b = t.msg ? $('coach').querySelector('.bad') : null;
+    if (b && $('coach').scrollHeight > $('coach').clientHeight + 1) $('coach').scrollTop = b.offsetTop - $('coach').offsetTop - 8;
+  }
+
+  function draw(moved) {
+    const l = line(), n = shown();
+    drawBoard(moved);
+    drawCoach();
+    drawBeat();
+    $('pick').value = S.id;
+    const now = road(l, n);
+    $('l-name').textContent = label(l);
+    $('l-sub').textContent = as(l).replace(' as', '') + (now ? `. ${now.name}` : '');
+    document.querySelectorAll('[data-side]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.side === l.side); });
+    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === S.mode));
+    $('moves').innerHTML = l.steps.slice(0, S.at).map((x, i) => `${road(l, i + 1)?.at === i ? `<em>${esc(road(l, i + 1).name)}</em>` : ''}<span>${i % 2 ? '' : `<b>${(i >> 1) + 1}.</b>`}<button data-ply="${i + 1}" aria-current="${n === i + 1}">${esc(x.san)}</button></span>`).join('');
+    $('prev').disabled = n === 0;
+    $('main').disabled = live() && S.phase === 'ask' && S.mode === 'drill';
+    $('hint').disabled = !(live() && S.phase === 'ask' && S.mode === 'drill' && noteOf(step()).ask);
+    $('hint').setAttribute('aria-pressed', S.lit && !$('hint').disabled);
+    $('forget').hidden = !prog.get(S.id)?.seen;
+    // The same game, from the same side, at the move on show.
+    const played = l.steps.slice(0, S.at).map(x => x.san.replace(/[+#]/g, '')).join('_');
+    $('lichess').href = `https://lichess.org/analysis${played ? '/pgn/' + played : ''}?color=${flipped() ? 'black' : 'white'}${played ? '#' + n : ''}`;
+  }
+  function drawTop() {
+    const due = dueIds().length, won = [...LINES.keys()].filter(id => prog.get(id)?.won).length, a = advice();
+    $('stat').textContent = `${won} of ${LINES.size} trained${due ? `, ${due} to go back to` : ''}`;
+    $('review').textContent = a.title;
+    drawMap(a);
+  }
+
+  // ---------- map ----------
+  let route = '', cols = 0;
+  const LOOP = '<svg class="ico" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/></svg>', TICK = '<svg class="ico" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+  const wide = () => Math.max(3, Math.min(6, Math.floor(($('levels').clientWidth - (matchMedia('(min-width:901px)').matches ? 340 : 0)) / 128)));
+  function drawMap(a = advice()) {
+    const c = route || a.l.side;
+    cols = wide();
+    document.querySelectorAll('[data-route]').forEach(b => b.setAttribute('aria-pressed', b.dataset.route === c));
+    $('next').innerHTML = `<div><h3>${esc(a.title)}</h3><p>${a.rest ? '' : esc(as(a.l)) + '. '}${esc(a.why)}</p></div><button class="btn">${esc(a.go)}</button>`;
+    $('levels').innerHTML = Course.LEVELS.map((v, n) => {
+      const { name, why, steps } = v[c], piece = ref(c === 'w' ? 'PNBRQ'[n] : 'pnbrq'[n]), won = steps.filter(([id]) => prog.get(id)?.won).length;
+      return `<section class="level"><header><svg class="rank ${c}" viewBox="0 0 1 1" aria-hidden="true"><use href="${piece}" width="1" height="1"/></svg><div><h3>Level ${n + 1}: ${esc(name)}</h3><p>${esc(why)}</p><p class="won">${won} of ${steps.length} trained</p></div></header>
+      <ol style="--cols:${cols}">${steps.map(([id, text], k) => {
+        const p = prog.get(id), row = Math.floor(k / cols), at = k % cols, end = k === steps.length - 1;
+        const state = a.l.id === id && !a.rest ? 'now' : p?.seen && isDue(id) ? 'due' : p?.won ? 'done' : p?.seen ? 'seen' : 'new';
+        const note = { now: a.back ? 'Go back here' : 'Next', due: 'Go back here', done: '', seen: 'Almost there', new: '' }[state];
+        const turn = end ? '' : at === cols - 1 ? ' down' : row % 2 ? ' left' : ' right';
+        return `<li class="${state}${turn}${p?.won ? ' past' : ''}" style="grid-row:${row + 1};grid-column:${row % 2 ? cols - at : at + 1}"><button data-id="${esc(id)}" aria-label="${esc(text)}, as ${colour(c)}. ${note || (state === 'done' ? 'Trained' : 'Not started')}"><span class="tile">${state === 'now' ? `<svg viewBox="0 0 1 1"><use href="${piece}" width="1" height="1"/></svg>` : state === 'due' ? LOOP : state === 'done' ? TICK : k + 1}</span><b>${esc(text)}</b>${note ? `<small>${note}</small>` : ''}</button></li>`;
+      }).join('')}</ol></section>`;
+    }).join('');
+  }
+  function drawVoice(sound) {
+    $('voice').hidden = Voice.drawn;
+    $('speedbox').hidden = !Voice.ready;
+    if ($('whobox')) { $('whobox').hidden = !Voice.both; $('who').value = Voice.claude ? 'claude' : 'device'; }
+    $('voice').setAttribute('aria-pressed', Voice.on && Voice.ready);
+    $('voicenote').textContent = Voice.problem || (Voice.ready ? '' : 'This app cannot read aloud. Open the page in your phone’s browser to hear the lessons.');
+    drawCoach();
+    drawBeat();
+    if (sound && Voice.on) narrate();
+  }
+  function drawPick() {
+    const g = new Map();
+    for (const l of LINES.values()) { const k = `${l.group}, as ${colour(l.side)}`; g.has(k) ? g.get(k).push(l) : g.set(k, [l]); }
+    $('pick').innerHTML = [...g].map(([k, ls]) => `<optgroup label="${esc(k)}">${ls.map(l => `<option value="${esc(l.id)}">${esc(l.name)}${spots.has(l.id) ? ` (level ${spots.get(l.id).level})` : ''}</option>`).join('')}</optgroup>`).join('');
+    $('pick').value = S.id;
+  }
+  function mini(l) {
+    const b = l.steps.at(-1).after.board;
+    return `<svg class="mini" viewBox="0 0 8 8" role="img" aria-label="Position after ${esc(l.name)}"><rect width="8" height="8" fill="#f5e6ee"/><path fill="#a76a95" d="${b.map((_, i) => ((i >> 3) + i) % 2 ? `M${i % 8} ${i >> 3}h1v1h-1z` : '').join('')}"/>${b.map((p, i) => (p ? `<use href="${ref(p)}" x="${i % 8}" y="${i >> 3}" width="1" height="1"/>` : '')).join('')}</svg>`;
+  }
+  function go(l) {
+    if (!l) return '';
+    const p = prog.get(l.id), d = p?.seen ? Math.round((p.due - dayStart()) / 864e5) : 0, now = p?.seen && d < 1;
+    return `<button class="go${now ? ' now' : ''}" data-id="${esc(l.id)}"><b>As ${colour(l.side)}<span>${!p?.seen ? (spots.has(l.id) ? `Level ${spots.get(l.id).level}` : 'New') : now ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days`}</span></b><span class="bar" role="img" aria-label="Level ${p?.seen ? p.box : 0} of 6">${[1, 2, 3, 4, 5, 6].map(k => `<i${p?.seen && p.box >= k ? ' class="on"' : ''}></i>`).join('')}</span></button>`;
+  }
+  function drawList() {
+    const q = $('find').value.trim().toLowerCase(), g = new Map();
+    for (const l of LINES.values()) { if (!g.has(l.group)) g.set(l.group, new Map()); const m = g.get(l.group); m.has(l.base) ? m.get(l.base).push(l) : m.set(l.base, [l]); }
+    const html = [...g].map(([name, m]) => {
+      const o = OPENINGS.find(x => x.name === name), hits = [...m.values()].filter(ls => !q || `${name} ${ls[0].name} ${o?.first || ''}`.toLowerCase().includes(q));
+      if (!hits.length) return '';
+      return `<article class="open">${mini([...m.values()][0][0])}<header><h3>${esc(name)}</h3><p class="first">${esc(o?.first || 'Added by you')}</p>${o ? `<div class="idea"><p><b>White’s idea.</b> ${esc(o.white)}</p><p><b>Black’s idea.</b> ${esc(o.black)}</p></div>` : ''}</header>
+      <ul class="rows">${hits.map(ls => {
+        const w = ls.find(l => l.side === 'w'), b = ls.find(l => l.side === 'b');
+        const miss = ls.flatMap(l => Object.entries(prog.get(l.id)?.miss || {}).filter(([i]) => l.steps[i]).map(([i, n]) => [n, number(+i) + l.steps[i].san])).sort((x, y) => y[0] - x[0])[0];
+        return `<li><div class="nm">${esc(ls[0].name)}${miss ? `<small>You tend to miss ${esc(miss[1])}</small>` : ''}${ls[0].own ? `<br><button class="del" data-del="${esc(ls[0].own)}">Remove</button>` : ''}</div>${go(w) || '<span class="none">Black only</span>'}${go(b) || '<span class="none">White only</span>'}</li>`;
+      }).join('')}</ul></article>`;
+    }).join('');
+    $('list').innerHTML = html || '<p>No opening matches that search.</p>';
+  }
+
+  // ---------- input ----------
+  let drag = null;
+  // Shows the picked-up piece's squares without rebuilding the board, which would cut a touch short.
+  function mark() {
+    const s = stateAt(S.at), to = S.sel < 0 ? [] : R.legal(s).filter(m => m.from === S.sel).map(m => m.to);
+    for (const b of $('board').children) {
+      const i = +b.dataset.i;
+      b.classList.toggle('sel', i === S.sel);
+      b.classList.toggle('to', to.includes(i));
+      b.classList.toggle('full', to.includes(i) && !!s.board[i]);
+    }
+  }
+  const squareAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq');
+  function tap(i) {
+    if (!live()) return look(S.at);
+    if (['intro', 'why', 'advice'].includes(S.phase) && !mine()) return next();
+    const s = stateAt(S.at), p = s.board[i];
+    if (!mine()) return;
+    if (p && R.colour(p) === s.turn) { S.sel = S.sel === i ? -1 : i; return mark(); }
+    if (S.sel >= 0) attempt(S.sel, i);
+  }
+  $('board').addEventListener('pointerdown', e => {
+    const sq = e.target.closest('.sq');
+    if (!sq || e.button) return;
+    const i = +sq.dataset.i;
+    if (sq.classList.contains('mine')) {
+      const was = S.sel === i;
+      S.sel = i;
+      mark();
+      const el = sq.querySelector('.pc');
+      drag = { i, was, x: e.clientX, y: e.clientY, el, far: false };
+      sq.style.zIndex = 6;
+      e.preventDefault();
+    } else tap(i);
+  });
+  addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.far && Math.hypot(dx, dy) < 6) return;
+    drag.far = true;
+    drag.el.classList.add('drag');
+    drag.el.style.transform = `translate(${dx}px,${dy}px)`;
+  });
+  addEventListener('pointerup', e => {
+    if (!drag) return;
+    const d = drag, to = squareAt(e);
+    drag = null;
+    if (!d.far) { if (d.was) S.sel = -1; d.el.parentNode.style.zIndex = ''; mark(); return; }
+    if (to && +to.dataset.i !== d.i) attempt(d.i, +to.dataset.i, true);
+    else { S.sel = -1; draw(); }
+  });
+  addEventListener('pointercancel', () => { if (drag) { drag = null; S.sel = -1; draw(); } });
+  $('board').addEventListener('click', e => { if (!e.detail) { const sq = e.target.closest('.sq'); if (sq) tap(+sq.dataset.i); } }); // keyboard only
+  $('board').addEventListener('keydown', e => {
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 }[e.key], all = [...$('board').children], k = all.indexOf(e.target);
+    if (!d || k < 0) return;
+    e.preventDefault();
+    const to = all[k + d];
+    if (to && (Math.abs(d) > 1 || (k >> 3) === ((k + d) >> 3))) { e.target.tabIndex = -1; to.tabIndex = 0; to.focus(); }
+  });
+
+  const look = n => { clearTimeout(timer); S.sel = -1; S.view = n >= S.at ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
+  $('prev').onclick = () => look(shown() - 1);
+  $('main').onclick = next;
+  $('hint').onclick = hint;
+  $('voice').onclick = () => { if (!Voice.ready) return $('line').click(); Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); clearTimeout(timer); drawVoice(); Voice.on ? narrate() : (Voice.stop(), beat = -1, drawBeat()); };
+  if ($('who')) $('who').onchange = e => { Voice.claude = prefs.claude = e.target.value === 'claude'; local('prefs', prefs); };
+  $('speed').onchange = e => { prefs.speed = +e.target.value; local('prefs', prefs); Voice.speed(prefs.speed); };
+  $('coach').onclick = e => {
+    const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
+    if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
+    if (a === 'say') { clearTimeout(timer); only = null; narrate(true); }
+    if (a === 'next') next();
+    if (a === 'reveal') reveal();
+    if (a === 'map') $('map').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
+  };
+
+  $('coach').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.mk')) e.target.click(); };
+
+  // The lesson settings sit beside the board on a wide screen and in the menu on a phone.
+  const narrow = matchMedia('(max-width:640px)'), menu = $('menu');
+  const settle = () => { narrow.matches ? $('pick').parentNode.after($('setup')) : $('extra').append($('setup')); draw(); };
+  narrow.addEventListener('change', settle);
+  // A voice bar shown by the app around this page makes it shorter while it speaks. The board keeps
+  // the size it had, and the text box gives up that room instead, so nothing jumps.
+  let tallW = 0, tall = 0;
+  new ResizeObserver(([e]) => {
+    const { width: w, height: h } = e.contentRect;
+    if (Math.abs(w - tallW) > 1 || h > tall) { tallW = w; tall = h; $('trainer').style.setProperty('--tall', `${h}px`); }
+  }).observe($('trainer'));
+  const shut = () => { if (menu.open) menu.close(); };
+  $('line').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); menu.showModal(); };
+  $('close').onclick = shut;
+  menu.onclick = e => { if (e.target === menu) shut(); };
+  const open = id => { shut(); start(id, prog.get(id)?.told ? 'drill' : 'learn'); };
+  $('pick').onchange = e => open(e.target.value);
+  document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { shut(); start(S.id, b.dataset.mode); }; });
+  document.querySelectorAll('[data-side]').forEach(b => { b.onclick = () => {
+    const l = line();
+    if (b.dataset.side === l.side) return shut();
+    // A trap works for one side only, so the other side gets the main line of the same opening.
+    const to = twinOf(l) || [...LINES.values()].find(x => x.group === l.group && x.side !== l.side && x.steps[3]?.path === l.steps[3]?.path) || [...LINES.values()].find(x => x.group === l.group && x.side !== l.side);
+    if (to) open(to.id);
+  }; });
+  $('again').onclick = () => start(S.id, S.mode);
+  $('flip').onclick = () => { S.flip = !S.flip; draw(); };
+  $('review').onclick = () => follow(advice());
+  $('next').onclick = e => { if (e.target.closest('button')) follow(advice()); };
+  $('tomap').onclick = () => { clearTimeout(timer); Voice.stop(); $('map').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); };
+  $('toboard').onclick = () => $('trainer').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
+  $('route').onclick = e => { const b = e.target.closest('[data-route]'); if (b) { route = b.dataset.route; drawMap(); } };
+  $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { open(b.dataset.id); $('trainer').scrollIntoView(); } };
+  addEventListener('resize', () => { if (wide() !== cols) drawMap(); });
+  $('moves').onclick = e => { const b = e.target.closest('[data-ply]'); if (b) { shut(); look(+b.dataset.ply); } };
+  // Two clicks for anything that loses data.
+  const sure = (b, text, act) => {
+    if (b.dataset.sure) return act();
+    const was = b.textContent;
+    b.dataset.sure = 1;
+    b.textContent = text;
+    setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = was; } }, 4000);
+  };
+  $('forget').onclick = e => sure(e.target, 'Tap again to forget it', () => {
+    put('prog', S.id, { box: 0, due: 0, runs: 0, miss: {}, seen: false });
+    delete e.target.dataset.sure;
+    e.target.textContent = 'Forget my progress here';
+    learnt();
+    shut();
+    start(S.id, 'learn');
+    drawList();
+    drawTop();
+  });
+  $('find').oninput = drawList;
+  $('list').onclick = e => {
+    const del = e.target.closest('[data-del]'), row = e.target.closest('[data-id]');
+    if (del) return sure(del, 'Tap again', () => {
+      const id = del.dataset.del;
+      put('own', id, { ...own.get(id), gone: true });
+      const here = line().own === id;
+      build();
+      learnt();
+      if (here) { S.id = 'it-quiet'; start('it-quiet', 'learn'); }
+      drawPick();
+      drawList();
+      drawTop();
+    });
+    if (row) { open(row.dataset.id); $('trainer').scrollIntoView(); }
+  };
+  $('own').onsubmit = e => {
+    e.preventDefault();
+    const moves = $('o-moves').value, side = $('o-side').value, name = $('o-name').value.trim();
+    const { steps, error } = parse(moves), said = t => { $('said').textContent = t; };
+    if (!name) return said('Give the line a name.');
+    if (error) return said(error);
+    if (steps.length < 2) return said('Enter at least one move for each side.');
+    const id = 'own-' + Date.now().toString(36);
+    put('own', id, { name, side, moves });
+    build();
+    drawPick();
+    drawList();
+    drawTop();
+    e.target.reset();
+    said(`Added ${name}.`);
+    start(id, 'learn');
+    $('trainer').scrollIntoView();
+  };
+
+  // ---------- start ----------
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ S: { ...S, sel: -1 }, form: ['o-name', 'o-side', 'o-moves', 'find'].map(i => $(i).value) }));
+  const boot = was => {
+    build();
+    learnt();
+    drawPick();
+    Voice.on = prefs.voice;
+    Voice.claude = prefs.claude !== false;
+    Voice.speed(prefs.speed);
+    $('speed').value = String(prefs.speed);
+    Voice.onChange(drawVoice);
+    if (was?.form) ['o-name', 'o-side', 'o-moves', 'find'].forEach((i, k) => { $(i).value = was.form[k]; });
+    if (was?.S?.phase && LINES.has(was.S.id) && was.S.at <= LINES.get(was.S.id).steps.length) { Object.assign(S, was.S); draw(); if (S.phase === 'wait') timer = setTimeout(theirs, 600); }
+    else {
+      suggest();
+    }
+    settle();
+    drawList();
+    drawTop();
+    drawVoice();
+  };
+  hot?.ready ? hot.ready(boot) : boot(hot?.data);
+  connect().catch(() => {});
+  Voice.connect($('slot')).catch(() => {});
+}

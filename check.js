@@ -1,0 +1,58 @@
+// Checks the rules engine against known move counts, every line for legal moves and missing reasons,
+// and every arrow in the lessons against the position it is drawn on. Run: node check.js
+require('./rules.js'); require('./openings.js'); require('./lessons.js'); require('./course.js');
+const R = Rules, L = Lessons, perft = (s, d) => d ? R.legal(s).reduce((n, m) => n + (d > 1 ? perft(R.make(s, m), d - 1) : 1), 0) : 1;
+for (const [f, d, want] of [
+  [undefined, 4, 197281],
+  ['r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 3, 97862],
+  ['8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', 4, 43238],
+  ['r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1', 3, 9467],
+  ['rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8', 3, 62379],
+]) { const got = perft(R.load(f), d); if (got !== want) console.log('ENGINE', got, want); }
+
+let bad = 0, moves = 0, marks = 0; const notes = new Map(), all = [], keys = new Set();
+const say = (...t) => { bad++; console.log(...t); };
+const test = (id, where, text, s) => {
+  for (const raw of text.match(/<[^>]*>/g) || []) if (!/^<[^<>:]+:[^<>]+>$/.test(raw)) say('MARKUP', id, where, raw);
+  const got = L.read(text);
+  if (got.some(x => L.plain(x).includes('<'))) say('MARKUP', id, where, text);
+  for (const x of got) for (const p of x) for (const m of p.marks || []) { marks++; const w = L.wrong(m, s.board); if (w) say('MARK', id, where, m.text, w); }
+};
+let lines = 0;
+for (const o of OPENINGS) for (const l of o.lines) {
+  const id = l.key.w || l.key.b; lines++;
+  for (const c of 'wb') if (l.key[c]) { if (keys.has(l.key[c])) say('duplicate key', l.key[c]); keys.add(l.key[c]); if (!l.plan[c]) say('no plan', id, c); }
+  let s = R.load(), prev = null;
+  for (const t of l.moves.match(/\{[^}]*\}|[^\s{}]+/g)) {
+    if (t[0] === '{') {
+      if (notes.has(prev.k)) say('two notes', id, prev.san, 'and', notes.get(prev.k));
+      notes.set(prev.k, id);
+      const n = L.split(t.slice(1, -1));
+      if (!n.ask) say('no problem text', id, prev.san);
+      test(id, prev.san + ' before', n.ask || '', prev.s); test(id, prev.san + ' after', n.why, s);
+      // The problem text is the light bulb in Train mode: it must not give the move away.
+      const named = prev.san.replace(/[+#x]/g, ''), said = L.read(n.ask || '').map(L.plain).join(' ');
+      if (new RegExp('\\b' + named + '\\b').test(said) || (/^O-O/.test(prev.san) && /castl/i.test(said))) say('problem names the move', id, prev.san, '|', n.ask);
+      const shown = L.read(n.ask || '').flat().flatMap(p => p.marks || []).find(k => (k.kind === 'move' || k.kind === 'other') && k.path[0] === prev.m.from && k.path.at(-1) === prev.m.to);
+      if (shown) say('problem draws the move', id, prev.san, '|', n.ask);
+      continue;
+    }
+    const m = R.find(s, t);
+    if (!m) { say('ILLEGAL', id, t, R.fen(s)); break; }
+    const san = R.san(s, m); if (san !== t) say('notation', id, t, san);
+    prev = { k: R.fen(s).split(' ').slice(0, 2).join(' ') + san, san, s, m }; moves++;
+    all.push([id, prev.k, san]); s = R.make(s, m);
+  }
+  for (const c of 'wb') if (l.plan[c]) test(id, 'plan ' + c, l.plan[c], s);
+}
+for (const [id, k, san] of all) if (!notes.has(k)) say('no reason', id, san);
+
+// Every lesson stands on the map once, and every name belongs to a real line.
+const placed = Course.LEVELS.flatMap(v => [...'wb'].flatMap(c => v[c].steps.map(x => [x[0], c])));
+const sideOf = new Map(OPENINGS.flatMap(o => o.lines.flatMap(l => [...'wb'].filter(c => l.key[c]).map(c => [l.key[c], c]))));
+for (const [k, c] of placed) if (sideOf.get(k) !== c) say('map has an unknown lesson', k, c);
+for (const k of sideOf.keys()) { const n = placed.filter(x => x[0] === k).length; if (n !== 1) say('on the map', n, 'times', k); }
+const paths = OPENINGS.flatMap(o => o.lines.map(l => l.moves.replace(/\{[^}]*\}/g, ' ').trim().split(/\s+/).join(' ')));
+for (const n in Course.NAMES) if (!paths.some(p => (p + ' ').startsWith(n + ' '))) say('name without a line', n);
+for (const p of paths) if (!Object.keys(Course.NAMES).some(n => (p + ' ').startsWith(n + ' '))) say('line without a name', p);
+console.log({ lines, lessons: keys.size, moves, reasons: notes.size, marks, bad });

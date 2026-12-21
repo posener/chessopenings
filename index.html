@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chess opening trainer</title>
+<meta name="claude:search" content="An interactive chess opening teacher with a playable board. For every move it states the problem in the position, explains why the move solves it, draws that reasoning on the board with red, blue and green arrows, and can read it aloud. Covers 33 opening lines that can be learned as White or as Black, then solved without help, with spaced repetition reviews and your own lines from PGN. Plum board, yellow highlights. Similar to Chessable or a chess coach.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Learn chess openings by their reasons: every move explained, drawn on the board and read aloud, then trained with spaced repetition. 33 lines for White and Black.">
+<meta name="theme-color" content="#3f1749">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233f1749'/%3E%3Ctext x='16' y='25' font-size='24' text-anchor='middle' fill='%23ffc933'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Zilla+Slab:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#170a1b);--ink:light-dark(#24102b,#f5e9f3);--soft:light-dark(#6d5474,#bfa3c4);--line:light-dark(#e4d3e2,#3d2545);--tint:light-dark(#f7eef5,#25122b);
+--field:#3f1749;--panel:#51235c;--light:#f5e6ee;--dark:#a76a95;--hot:#ffc933;--act:light-dark(#3f1749,#ffc933);--on-act:light-dark(#fff,#24102b);
+--attack:#c4261d;--guard:#1a5fc4;--move:#147a3b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif;overflow-x:clip}
+h1,h2,h3,.head{font-family:"Zilla Slab",Rockwell,Georgia,serif;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,4vw,34px)}h2{font-size:clamp(28px,4.5vw,42px)}h3{font-size:25px}
+p{margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+[hidden]{display:none!important}
+.band{padding:clamp(18px,3vw,40px) max(16px,calc((100% - 1180px)/2))}
+.btn{min-height:44px;padding:8px 18px;border:2px solid var(--act);border-radius:6px;background:var(--act);color:var(--on-act);font-weight:700}
+.ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* trainer */
+#trainer{background:var(--field);color:#fff;--act:#ffc933;--on-act:#24102b}
+#top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-bottom:18px}
+#top h1{flex:1 1 240px}
+#stat{color:#e6cfe6}
+#play{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr;gap:12px clamp(16px,3vw,36px);align-items:start}
+#boardwrap{grid-row:1/5;position:relative;width:100%;max-width:min(620px,calc(100vh - 130px));min-width:min(100%,300px)}
+#bar,#coach,#tools,#extra{max-width:620px;width:100%}
+#bar{display:flex;gap:8px}
+#line{flex:1;min-height:48px;display:flex;align-items:center;gap:10px;padding:5px 12px;text-align:left;background:var(--panel);color:#fff;border:2px solid #8b5c96;border-radius:6px;line-height:1.25}
+#line span{flex:1;overflow:hidden}
+#line b,#line small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#line small{color:#e6cfe6;font-size:14px}
+.sq2{width:48px;min-height:48px;display:grid;place-items:center;border:2px solid #8b5c96;border-radius:6px;background:none;color:#fff;padding:0;flex:none}
+#voice[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#24102b}
+#voice[aria-pressed=false] .w{display:none}#voice[aria-pressed=true] .x{display:none}
+#slot{width:48px;height:48px;flex:none}
+
+#board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;border-radius:4px;overflow:hidden;user-select:none;-webkit-user-select:none}
+.sq{position:relative;aspect-ratio:1;border:0;padding:0;margin:0;background:var(--light);color:#7d4a6e;font-size:clamp(9px,1.4vw,13px);font-weight:700;-webkit-tap-highlight-color:transparent}
+.sq.d{background:var(--dark);color:#fbeef5}
+.sq:focus-visible{outline-offset:-4px;z-index:2}
+.sq.last{background:#f6dd86}.sq.d.last{background:#dba93a}
+.sq.sel,.sq.nudge{box-shadow:inset 0 0 0 4px var(--hot)}
+.sq.no{animation:no .35s}
+@keyframes no{25%{transform:translateX(-5%)}75%{transform:translateX(5%)}}
+.sq i{position:absolute;font-style:normal;line-height:1;pointer-events:none}
+.sq .r{left:5%;top:5%}.sq .f{right:6%;bottom:5%}
+.sq.to::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#3f1749;opacity:.45}
+.sq.to.full::after{inset:4%;background:none;border:4px solid #3f1749}
+.pc{position:absolute;inset:3%;width:94%;height:94%;pointer-events:none;display:block}
+.pc.drag{z-index:5;transition:none}
+.mine{touch-action:none;cursor:grab}
+#marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+
+#coach{background:#fff;color:#24102b;border-radius:6px;padding:14px 16px;min-height:212px;display:flex;flex-direction:column;gap:7px;font-size:17px;line-height:1.45}
+.head{font-weight:700;font-size:23px}
+.head small{font:400 16px "Atkinson Hyperlegible",Verdana,sans-serif;color:#6d5474;margin-left:6px}
+.was{color:#6d5474}
+.road{display:flex;gap:8px;background:#f5e6ee;border-radius:4px;padding:6px 10px;line-height:1.35}.road .ico{width:20px;height:20px;margin-top:1px}
+.bad{color:#a92318;font-weight:700}
+.more{padding:2px 0;border:0;background:none;color:#3f1749;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.so{font-weight:700}
+.so span{background:var(--hot);border-radius:4px;padding:1px 7px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.s{border-radius:4px;transition:opacity .2s}
+.saying .s:not(.on){opacity:.42}
+.mk{cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;color:#3f1749}
+.mk.attack,.mk.xray,.mk.weak{color:var(--attack)}.mk.guard{color:var(--guard)}.mk.move{color:var(--move)}
+.mk.on{color:#fff;text-decoration:none;border-radius:3px;background:#3f1749;box-shadow:0 0 0 3px #3f1749}
+.mk.on.attack,.mk.on.xray,.mk.on.weak{background:var(--attack);box-shadow:0 0 0 3px var(--attack)}.mk.on.guard{background:var(--guard);box-shadow:0 0 0 3px var(--guard)}.mk.on.move{background:var(--move);box-shadow:0 0 0 3px var(--move)}
+#acts{display:flex;flex-wrap:wrap;gap:8px;padding-top:4px}
+#acts button{min-height:44px;padding:6px 14px;border:2px solid #3f1749;border-radius:6px;background:none;color:#3f1749;font-weight:700}
+#acts .first{background:#3f1749;color:#fff}
+
+#tools{display:flex;gap:6px}
+#tools .sq2{flex:1;width:auto}#tools .main{flex:1.7;background:var(--hot);border-color:var(--hot);color:#24102b}
+.li{width:27px;height:27px;fill:currentColor;stroke:currentColor;stroke-linejoin:round}
+.say{float:right;width:40px;height:36px;margin:-5px -8px 0 6px;display:grid;place-items:center;border:0;background:none;color:#3f1749;padding:0}
+.say .ico{width:22px;height:22px}
+.sq2:disabled{opacity:.35;cursor:default}
+
+#setup{display:grid;gap:12px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:6px;padding:4px}
+.seg button{min-height:44px;border:0;border-radius:4px;background:none;color:#fff;font-weight:700}
+.seg [aria-pressed=true]{background:var(--light);color:#3f1749}
+.seg small{display:block;font-size:13px;font-weight:400;line-height:1.2;opacity:.85}
+#hint[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#24102b}
+#moves{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center}
+#moves:empty{display:none}
+#moves em{flex-basis:100%;font-style:normal;font-weight:700;color:#ffdf7e;padding:4px 4px 0}
+#moves span{white-space:nowrap}
+#moves b{color:#d5b6d6;font-weight:400;margin-left:4px}
+#moves button{border:0;background:none;color:#fff;padding:5px 7px;min-height:34px;border-radius:4px}
+#moves button[aria-current=true]{background:var(--hot);color:#24102b;font-weight:700}
+#foot{display:flex;flex-wrap:wrap;gap:2px 18px;font-size:15px}
+#foot button{color:#f0d9ef;background:none;border:0;padding:8px 0;min-height:40px;text-decoration:underline;text-underline-offset:3px}
+#trainer label,dialog label{display:grid;gap:4px;font-weight:700}
+select{width:100%;min-height:48px;padding:8px 12px;background:var(--panel);color:#fff;border:2px solid #8b5c96;border-radius:6px;font-weight:400}
+select option,select optgroup{background:#3f1749;color:#fff}
+#voicenote{font-size:15px;color:#e6cfe6}
+dialog{width:min(520px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;border:0;border-radius:10px;padding:18px;background:var(--field);color:#fff;--act:#ffc933;--on-act:#24102b}
+dialog::backdrop{background:#1b0821b8}
+dialog>div{display:grid;gap:14px}
+dialog h2{font-size:26px}
+
+/* map */
+.maphead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:14px 28px}
+.maphead p{max-width:62ch;color:var(--soft);margin-top:8px}
+#route{width:min(100%,300px);flex:none}
+#next{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 28px;margin:20px 0 8px;padding:18px 20px;border-radius:8px;background:var(--field);color:#fff;--act:#ffc933;--on-act:#24102b}
+#next>div{flex:1 1 300px}#next p{max-width:64ch;margin-top:5px}
+.level{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:20px 40px;padding:28px 0;border-bottom:2px solid var(--line)}
+.level header{display:flex;gap:14px;align-items:start}
+.level header p{margin-top:6px;color:var(--soft)}.level .won{color:var(--ink);font-weight:700}
+.rank{width:56px;height:56px;border-radius:6px;background:var(--dark);flex:none}.rank.b{background:var(--light)}
+.level ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));row-gap:18px}
+.level li{position:relative}
+.level li::before{content:"";position:absolute;z-index:0;border:0 dashed var(--line)}
+.level li.right::before{left:50%;width:100%;top:29px;border-top-width:6px}
+.level li.left::before{right:50%;width:100%;top:29px;border-top-width:6px}
+.level li.down::before{left:calc(50% - 3px);top:32px;height:calc(100% + 18px);border-left-width:6px}
+.level li.past::before{border-style:solid;border-color:light-dark(#8d3f80,#ffc933)}
+.level li button{position:relative;z-index:1;width:100%;border:0;background:none;padding:0 4px;display:grid;justify-items:center;line-height:1.2;text-align:center}
+.level li b{font-size:15px;text-wrap:balance;background:var(--bg);padding:6px 4px 2px}
+.level li small{font-size:14px;background:var(--bg);padding:0 4px 3px}
+.tile{width:64px;height:64px;display:grid;place-items:center;border-radius:6px;background:var(--light);color:#3f1749;font:700 24px "Zilla Slab",Rockwell,Georgia,serif;border:3px solid transparent}
+.level li:nth-child(even) .tile{background:var(--dark);color:#fff}
+.tile .ico{width:32px;height:32px;stroke-width:3}.tile>svg:not(.ico){width:54px;height:54px}
+.level li.done .tile{background:#3f1749;color:#ffc933}
+.level li.due .tile{background:#fff;color:#b3261e;border-color:#b3261e}.level li.due small{color:light-dark(#a92318,#ff9d8f);font-weight:700}
+.level li.seen .tile{border-color:#ffc933}
+.level li.now .tile{background:#ffc933;border-color:#3f1749;box-shadow:0 0 0 3px #ffc933}.level li.now small{font-weight:700}
+.level li button:hover .tile{transform:translateY(-2px)}
+#toboard{display:none;border:0;background:none;min-height:44px;padding:0;margin-top:12px;text-decoration:underline;text-underline-offset:3px;font-weight:700}
+
+/* repertoire */
+#head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 24px;margin-bottom:14px}
+#head p{max-width:62ch;color:var(--soft);margin-top:8px}
+#find{min-height:44px;width:min(100%,280px);padding:8px 12px;border:2px solid var(--line);border-radius:6px;background:var(--bg)}
+.open{display:grid;grid-template-columns:168px minmax(0,1fr);grid-template-rows:auto 1fr;gap:14px 26px;padding:26px 0;border-top:2px solid var(--line)}
+.open .mini{width:100%;display:block;border-radius:3px;grid-row:1/3}
+.open .first{font-weight:700;margin:4px 0 8px}
+.open .idea{display:grid;grid-template-columns:1fr 1fr;gap:8px 28px;max-width:88ch}
+.rows{margin:0;padding:0;list-style:none}
+.rows li{display:grid;grid-template-columns:minmax(0,1fr) 190px 190px;align-items:center;gap:6px 10px;padding:5px 0}
+.rows .nm{font-weight:700}
+.rows small{display:block;font-size:14px;font-weight:400;color:light-dark(#a92318,#ff9d8f)}
+.go{min-height:48px;padding:5px 12px;border:2px solid var(--line);border-radius:6px;background:none;text-align:left;line-height:1.25;font-size:15px}
+.go:hover{background:var(--tint);border-color:var(--soft)}
+.go b{display:flex;justify-content:space-between;gap:8px}
+.go b span{font-weight:400;color:var(--soft)}
+.go.now{border-color:var(--act)}.go.now b span{color:var(--ink);font-weight:700}
+.bar{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;margin-top:5px}
+.bar i{height:6px;border-radius:2px;background:var(--line)}
+.bar i.on{background:light-dark(#8d3f80,#ffc933)}
+.none{color:var(--soft);font-size:15px;padding-left:12px}
+.del{border:0;background:none;color:var(--soft);min-height:40px;padding:0;text-decoration:underline;font-size:14px}
+
+/* method and own lines */
+#how{background:#ffc933;color:#24102b;--act:#3f1749;--on-act:#fff}
+#how .cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,60px)}
+#how ol{margin:20px 0 0;padding:0;list-style:none;display:grid;gap:16px}
+#how li b{display:block;font:700 20px/1.2 "Zilla Slab",Rockwell,Georgia,serif}
+#how li{max-width:58ch}
+form{display:grid;gap:12px;margin-top:20px}
+form label{font-weight:700;display:grid;gap:4px}
+form input,form textarea,form select{width:100%;min-height:46px;padding:9px 12px;border:2px solid #3f1749;border-radius:6px;background:#fff;color:#24102b;font-weight:400}
+form select option{background:#fff;color:#24102b}
+form textarea{min-height:120px;resize:vertical}
+#said{min-height:24px;font-weight:700}
+#save{font-size:15px;margin-top:22px}
+
+@media(max-width:900px){.level{grid-template-columns:minmax(0,1fr);gap:16px}}
+/* phone: the board, the words and the buttons share one screen */
+@media(max-width:640px){
+#trainer{height:100%;min-height:540px;max-height:960px;padding:8px 10px;container-type:size}
+#top,#extra{display:none}
+#play{height:100%;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+#boardwrap{align-self:center;flex:none;min-width:0;max-width:none;width:min(100%,calc(var(--tall,100cqh) - 278px),calc(100cqh - 188px))}
+#line{min-height:44px;padding:2px 12px}.sq2,#slot{width:46px;min-height:44px;height:44px}
+#coach{flex:1;min-height:0;overflow-y:auto;padding:9px 13px;gap:4px;font-size:16px;line-height:1.38;overscroll-behavior:contain}
+.head{font-size:19px}.head small{font-size:15px}#acts{padding-top:2px}#acts button{min-height:40px;padding:4px 12px}.say{height:30px;margin-top:-4px}
+.open{grid-template-columns:84px minmax(0,1fr);grid-template-rows:none;gap:12px 16px}
+.open .mini{grid-row:auto}.open .idea,.rows{grid-column:1/-1}.open header{display:contents}.open h3{align-self:end}.open .first{grid-column:1/-1;margin:0}.open .idea{grid-template-columns:1fr}
+.rows li{grid-template-columns:1fr 1fr;padding:9px 0}.rows .nm{grid-column:1/-1}.none{align-self:center}
+#how .cols{grid-template-columns:minmax(0,1fr)}
+#route{width:100%}#toboard{display:block}.road{padding:4px 8px;gap:6px}#next .btn{width:100%}}
+@media(max-width:640px) and (min-height:740px){#coach{font-size:18px}.head{font-size:22px}}
+@media(max-height:480px) and (min-width:641px){#top{display:none}#boardwrap{max-width:calc(100vh - 36px);min-width:0}#coach{min-height:120px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+
+<section class="band" id="trainer" aria-label="Lesson">
+  <div id="top">
+    <h1>Chess opening trainer</h1>
+    <span id="stat"></span>
+    <button class="btn" id="review"></button>
+  </div>
+  <div id="play">
+    <div id="bar">
+      <button class="sq2" id="tomap" aria-label="See the map" title="See the map"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="19" r="2"/><path d="M8 19h7.500a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H14M14 8V2.500l5.500 2.700z"/></svg></button>
+      <button id="line" aria-haspopup="dialog"><span><b id="l-name"></b><small id="l-sub"></small></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="sq2" id="voice" aria-pressed="false" aria-label="Read aloud"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.200a8.500 8.500 0 0 1 0 11.600"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+      <div id="slot" hidden></div>
+    </div>
+    <div id="boardwrap"><div id="board" role="group" aria-label="Chess board. Arrow keys move, Enter picks up and puts down."></div><svg id="marks" viewBox="0 0 8 8" aria-hidden="true"></svg></div>
+    <div id="coach" aria-live="polite"></div>
+    <div id="tools" role="group" aria-label="Lesson controls">
+      <button class="sq2" id="prev" aria-label="Back" title="Back"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="sq2 main" id="main" aria-label="Forward" title="Forward"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="sq2" id="hint" aria-pressed="false" aria-label="Explain the position" title="Explain the position"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.7.600 1.100 1.300 1.100 2.200h5c0-.900.400-1.600 1.100-2.200A6 6 0 0 0 12 3z"/></svg></button>
+      <button class="sq2" id="again" aria-label="Start this line again" title="Start this line again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/></svg></button>
+      <button class="sq2" id="flip" aria-label="Turn the board" title="Turn the board"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V5M4.500 8.500L8 5l3.500 3.500M16 4v15M12.500 15.500L16 19l3.500-3.500"/></svg></button>
+      <a class="sq2" id="lichess" target="_blank" rel="noopener" aria-label="Analyse this game on Lichess" title="Analyse this game on Lichess"><svg class="li" viewBox="0 0 50 50" aria-hidden="true"><path d="M38.956.5c-3.53.418-6.452.902-9.286 2.984C5.534 1.786-.692 18.533.68 29.364 3.493 50.214 31.918 55.785 41.329 41.7c-7.444 7.696-19.276 8.752-28.323 3.084C3.959 39.116-.506 27.392 4.683 17.567 9.873 7.742 18.996 4.535 29.03 6.405c2.43-1.418 5.225-3.22 7.655-3.187l-1.694 4.86 12.752 21.37c-.439 5.654-5.459 6.112-5.459 6.112-.574-1.47-1.634-2.942-4.842-6.036-3.207-3.094-17.465-10.177-15.788-16.207-2.001 6.967 10.311 14.152 14.04 17.663 3.73 3.51 5.426 6.04 5.795 6.756 0 0 9.392-2.504 7.838-8.927L37.4 7.171z"/></svg></a>
+    </div>
+    <div id="extra"></div>
+  </div>
+</section>
+
+<dialog id="menu" aria-label="Lesson settings"><div>
+  <h2>Choose a lesson</h2>
+  <label>Opening line<select id="pick"></select></label>
+  <div id="setup">
+    <div class="seg" role="group" aria-label="You play"><button data-side="w">Play White</button><button data-side="b">Play Black</button></div>
+    <div class="seg" role="group" aria-label="Mode"><button data-mode="learn">Learn<small>Reasons and moves</small></button><button data-mode="drill">Train<small>You find the moves</small></button></div>
+    <div id="moves" aria-label="Moves so far"></div>
+    <div id="foot"><button id="forget">Forget my progress here</button></div>
+  </div>
+  <label id="whobox" hidden>Voice<select id="who"><option value="claude">Claude’s voice (shows a reading-aloud bar)</option><option value="device">This device’s voice (no bar)</option></select></label>
+  <label id="speedbox">Voice speed<select id="speed"><option value="0.8">Slow</option><option value="1" selected>Normal</option><option value="1.2">Fast</option></select></label>
+  <p id="voicenote" role="status"></p>
+  <button class="btn" id="close">Back to the board</button>
+</div></dialog>
+
+<section class="band" id="map" aria-labelledby="map-h">
+  <div class="maphead"><div><h2 id="map-h">Your map</h2><p>Follow the squares from level to level. Each one is a lesson. A tick means you trained it without a mistake, and a loop means it is time to go back. You can start anywhere.</p></div>
+  <div class="seg" id="route" role="group" aria-label="Map for"><button data-route="w">As White</button><button data-route="b">As Black</button></div></div>
+  <div id="next"></div>
+  <div id="levels"></div>
+  <button id="toboard">Back to the board</button>
+</section>
+
+<section class="band" id="lib">
+  <div id="head"><div><h2>Every opening, both sides</h2><p>Choose the colour you want to play. The bar fills each time you work a line out cleanly after a longer gap.</p></div>
+  <input id="find" type="search" placeholder="Search openings" aria-label="Search openings"></div>
+  <div id="list"></div>
+</section>
+
+<section class="band" id="how">
+  <div class="cols">
+    <div>
+      <h2>How to think in the opening</h2>
+      <ol>
+        <li><b>Ask what the last move did</b>Every move attacks something, protects something, or opens a line. Find which, and you know what needs an answer.</li>
+        <li><b>Count</b>Compare attackers and protectors on a square. If the attackers are ahead, something has to change.</li>
+        <li><b>Prefer moves with two jobs</b>The best opening moves develop a piece and solve a problem at the same time.</li>
+        <li><b>Read the arrows</b>Red attacks. Blue protects or controls. Green shows where a piece can go. Tap any coloured words to see only that part on the board.</li>
+        <li><b>Learn, then train</b>Learn gives the reason for every move. Train gives nothing: you find the moves. Stuck? The light bulb explains the position, but never says the move. Lines you train without a mistake come back after 1, 3, 7, 16, 35 and 90 days.</li>
+        <li><b>Follow the map</b>Level 1 gives you the Italian as White, 1...e5 against 1.e4 and the Queen’s Gambit Declined against 1.d4. That is enough to start playing real games.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Add your own line</h2>
+      <form id="own">
+        <label>Name<input id="o-name" maxlength="60" placeholder="Sicilian Dragon, main line"></label>
+        <label>Start as<select id="o-side"><option value="w">White</option><option value="b">Black</option></select></label>
+        <label>Moves<textarea id="o-moves" placeholder="1. e4 c5 2. Nf3 d6 {Put a note in braces after any move} 3. d4 cxd4"></textarea></label>
+        <div><button class="btn">Add and learn it</button></div>
+        <p id="said" role="status"></p>
+      </form>
+    </div>
+  </div>
+  <p id="save" role="status">Progress is kept in this browser.</p>
+</section>
+
+<script src="rules.js"></script>
+<script src="openings.js"></script>
+<script src="lessons.js"></script>
+<script src="course.js"></script>
+<script src="voice.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
