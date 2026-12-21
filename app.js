@@ -222,6 +222,7 @@
   // `now` skips the opening screen and starts with the first move.
   function start(id, mode, now) {
     clearTimeout(timer);
+    showLesson();
     Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, lights: 0, result: '', phase: 'intro' });
     const l = line();
     if (mode === 'drill' || now) return begin();
@@ -497,6 +498,7 @@
   }
   // Reads the current part. In a lesson the voice also moves on by itself.
   function narrate(asked, all) {
+    if (onHome()) return Voice.stop();
     const t = script(), from = t.speak || all ? 0 : t.from || 0, list = (t.speak || beats).slice(from);
     if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) return Voice.stop();
     if (!Voice.touched && !asked) return;
@@ -637,24 +639,24 @@
   }
   function drawTop() {
     const due = dueIds().length, won = [...LINES.keys()].filter(id => prog.get(id)?.won).length, a = advice();
-    $('stat').textContent = `${won} of ${LINES.size} trained${due ? `, ${due} to go back to` : ''}`;
+    $('stat').textContent = $('hstat').textContent = `${won} of ${LINES.size} trained${due ? `, ${due} to go back to` : ''}`;
     $('review').textContent = a.title;
     drawMap(a);
   }
 
-  // ---------- map ----------
+  // ---------- progress ----------
   // Each level shows the path as White, and below it the path as Black.
   let cols = 0;
   const LOOP = '<svg class="ico" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4"/></svg>';
-  const wide = () => Math.max(3, Math.min(6, Math.floor(($('levels').clientWidth - (matchMedia('(min-width:901px)').matches ? 340 : 0)) / 128)));
+  const wide = () => Math.max(3, Math.min(6, Math.floor(($('levels').clientWidth - 84) / 128)));
   function drawMap(a = advice()) {
     cols = wide();
     $('next').innerHTML = `<div><h3>${esc(a.title)}</h3><p>${a.rest ? '' : esc(as(a.l)) + '. '}${esc(a.why)}</p></div><button class="btn">${esc(a.go)}</button>`;
-    $('levels').innerHTML = Course.LEVELS.map((v, n) => `<section class="level"><h3 class="lv">Level ${n + 1}</h3>${[...'wb'].map(c => path(v[c], n, c, a)).join('')}</section>`).join('');
+    $('levels').innerHTML = Course.LEVELS.map((v, n) => `<section class="level"><h3 class="lv">Level ${n + 1}: ${esc(v.w.name)}</h3>${[...'wb'].map(c => path(v[c], n, c, a)).join('')}</section>`).join('');
   }
-  function path({ name, why, steps }, n, c, a) {
+  function path({ steps }, n, c, a) {
     const piece = ref(c === 'w' ? 'PNBRQ'[n] : 'pnbrq'[n]), won = steps.filter(([id]) => prog.get(id)?.won).length;
-    return `<div class="path"><header><svg class="rank ${c}" viewBox="0 0 1 1" aria-hidden="true"><use href="${piece}" width="1" height="1"/></svg><div><h4>As ${colour(c)}: ${esc(name)}</h4><p>${esc(why)}</p><p class="won">${won} of ${steps.length} trained</p></div></header>
+    return `<div class="path"><header><svg class="rank ${c}" viewBox="0 0 1 1" aria-hidden="true"><use href="${piece}" width="1" height="1"/></svg><p class="won"><span class="vh">As ${colour(c)}: </span>${won} of ${steps.length}</p></header>
       <ol style="--cols:${cols}">${steps.map(([id, text], k) => {
         const p = prog.get(id), row = Math.floor(k / cols), at = k % cols, end = k === steps.length - 1, runs = cleanRuns(p);
         const state = a.l.id === id && !a.rest ? 'now' : p?.seen && isDue(id) ? 'due' : p?.won ? 'done' : p?.seen ? 'seen' : 'new';
@@ -807,21 +809,57 @@
     if (a === 'next') next();
     if (a === 'train') start(S.id, 'drill');
     if (a === 'learn') start(S.id, 'learn', true);
-    if (a === 'map') { away = true; showMap(); }
+    if (a === 'map') goHome();
   };
 
   $('coach').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.mk')) e.target.click(); };
 
   // The menu button sits left of the title where the title bar shows, else above the board.
   const roomy = matchMedia('(min-width:641px) and (min-height:481px)');
-  const placeMenu = () => (roomy.matches ? $('top') : $('bar')).prepend($('more'));
+  const placeMenu = () => (onHome() ? $('hometop') : roomy.matches ? $('top') : $('bar')).prepend($('more'));
   roomy.addEventListener('change', placeMenu);
   placeMenu();
+
+  // ---------- screens ----------
+  // The app opens on your progress. A lesson takes the screen; going back, or the browser's back button,
+  // returns to the progress, scrolled to the lesson suggested next.
+  function onHome() { return !$('home').hidden; }
+  function showHome() {
+    clearTimeout(timer);
+    Voice.stop();
+    $('home').hidden = false;
+    $('trainer').hidden = true;
+    $('tomap').hidden = true;
+    placeMenu();
+    drawMap();
+    toNext();
+  }
+  function toNext() {
+    const now = $('levels').querySelector('li.now');
+    if (now) now.scrollIntoView({ block: 'center' }); else scrollTo(0, 0);
+  }
+  function showLesson() {
+    if (!onHome()) return;
+    $('home').hidden = true;
+    $('trainer').hidden = false;
+    $('tomap').hidden = false;
+    placeMenu();
+    scrollTo(0, 0);
+    if (!history.state?.lesson) history.pushState({ lesson: true }, '');
+  }
+  function goHome() { if (history.state?.lesson) history.back(); else showHome(); }
+  addEventListener('popstate', e => {
+    if (!e.state?.lesson) { if (!onHome()) showHome(); }
+    else if (onHome()) { showLesson(); show(); }
+  });
+  // The level headings stick just below the Next card, whatever its height.
+  new ResizeObserver(([e]) => $('progress').style.setProperty('--nh', `${e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight}px`)).observe($('nextwrap'));
   // A voice bar shown by the app around this page makes it shorter while it speaks. The board keeps
   // the size it had, and the text box gives up that room instead, so nothing jumps.
   let tallW = 0, tall = 0;
   new ResizeObserver(([e]) => {
     const { width: w, height: h } = e.contentRect;
+    if (!w) return;
     if (Math.abs(w - tallW) > 1 || h > tall) { tallW = w; tall = h; $('trainer').style.setProperty('--tall', `${h}px`); }
   }).observe($('trainer'));
   // A line you have trained once without a mistake opens straight into training; any other starts with its reasons.
@@ -842,7 +880,7 @@
     open(to.id);
   };
   $('review').onclick = () => follow(advice());
-  $('next').onclick = e => { if (e.target.closest('button')) { away = true; mapd.close(); follow(advice()); } };
+  $('next').onclick = e => { if (e.target.closest('button')) follow(advice()); };
   // The side menu. The lesson pauses while it is open and goes on where it was when it closes.
   const side = $('side');
   let away = false;
@@ -854,19 +892,17 @@
   side.onclick = e => { if (e.target.closest('[data-close]') || outside(e, side)) side.close(); };
   side.addEventListener('close', resume);
   // The opening list and the instructions open from the menu, over the board.
-  const browse = $('browse'), guide = $('guide'), mapd = $('map');
-  // The map is drawn as it opens, so its rows fit the dialog's width.
-  const showMap = () => { clearTimeout(timer); Voice.stop(); mapd.showModal(); mapd.scrollTop = 0; drawMap(); };
+  const browse = $('browse'), guide = $('guide');
   const fromMenu = d => { away = true; side.close(); d.showModal(); d.scrollTop = 0; };
   $('tobrowse').onclick = () => { $('find').value = ''; drawList(); fromMenu(browse); };
   $('toguide').onclick = () => fromMenu(guide);
-  for (const d of [browse, guide, mapd]) {
+  for (const d of [browse, guide]) {
     d.addEventListener('click', e => { if (e.target.closest('[data-close]') || outside(e, d)) d.close(); });
     d.addEventListener('close', resume);
   }
-  $('tomap').onclick = () => { away = true; side.close(); showMap(); };
-  $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { away = true; mapd.close(); open(b.dataset.id); $('trainer').scrollIntoView(); } };
-  addEventListener('resize', () => { if (mapd.open && wide() !== cols) drawMap(); });
+  $('tomap').onclick = () => { away = true; side.close(); goHome(); };
+  $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) open(b.dataset.id); };
+  addEventListener('resize', () => { if (onHome() && wide() !== cols) drawMap(); });
   $('moves').onclick = e => { const b = e.target.closest('[data-ply]'); if (b) look(+b.dataset.ply); };
   $('find').oninput = drawList;
   $('list').onclick = e => {
@@ -875,7 +911,6 @@
     away = true;
     browse.close();
     open(row.dataset.id);
-    $('trainer').scrollIntoView();
   };
 
   // ---------- start ----------
@@ -890,7 +925,7 @@
     Voice.onChange(drawVoice);
     Voice.onLive(drawLive);
     if (was?.form) ['find'].forEach((i, k) => { $(i).value = was.form[k] ?? ''; });
-    if (was?.S?.phase && LINES.has(was.S.id) && was.S.at <= LINES.get(was.S.id).steps.length) { Object.assign(S, was.S); draw(); if (S.phase === 'wait') timer = setTimeout(theirs, 600); }
+    if (was?.S?.phase && LINES.has(was.S.id) && was.S.at <= LINES.get(was.S.id).steps.length) { Object.assign(S, was.S); showLesson(); draw(); if (S.phase === 'wait') timer = setTimeout(theirs, 600); }
     else {
       suggest();
     }
@@ -898,6 +933,9 @@
     drawList();
     drawTop();
     drawVoice();
+    // The app places the page itself, once the fonts have set the final layout.
+    history.scrollRestoration = 'manual';
+    if (onHome()) { showHome(); document.fonts?.ready.then(() => { if (onHome() && scrollY < 2) toNext(); }); }
   };
   hot?.ready ? hot.ready(boot) : boot(hot?.data);
 

@@ -45,7 +45,7 @@ const LEVELS = [
     ] },
   },
   {
-    w: { name: 'A second opening: 1.d4', why: 'Slower positions with a clear plan. The London comes first, then the Queen’s Gambit.', steps: [
+    w: { name: 'A second opening, 1.d4', why: 'Slower positions with a clear plan. The London comes first, then the Queen’s Gambit.', steps: [
       ['lon-main', 'London', 'One set-up that fits almost every reply to 1.d4.'],
       ['lon-bf5', 'London, copycat', 'Black copies your bishop move. See why the copy goes wrong.'],
       ['lon-qb6', 'London, b2 attack', 'Black goes for b2, the pawn your bishop left behind.'],
