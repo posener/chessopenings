@@ -2,8 +2,8 @@
 // that player's progress, one record per lesson, the newer version of each one winning.
 // Only Google's account number (sub) is stored: no name and no email.
 //
-// POST /login     {credential} from Google, as JSON (answers {token, name}) or as the form Google posts in its
-//                 redirect mode (answers with a redirect to the app, the token in the address's #fragment)
+// POST /login     {credential, nonce}: Google's signed token, which the app got back from Google's sign-in page,
+//                 and the one-time nonce the app sealed into it. Answers {token, name}.
 // GET  /progress  Authorization: Bearer <token>  -> {docs: {lessonId: record}}
 // POST /progress  {docs: {lessonId: record}}; a record carries `last`, the time it was made, and is kept only
 //                 when it is newer than the stored one
@@ -49,12 +49,12 @@ async function route(req, env, url) {
 }
 
 async function login(req, env) {
-  const form = !(req.headers.get('content-type') || '').includes('json');
-  const data = form ? Object.fromEntries(await req.formData()) : await body(req);
+  const data = await body(req);
   const claims = await verify(String(data.credential || ''), env.GOOGLE_CLIENT_ID);
-  const { token } = await open(env, claims.sub), name = claims.given_name || claims.name || '';
-  if (form) return new Response(null, { status: 303, headers: { location: `${APP}#signin=${token}&name=${encodeURIComponent(name)}` } });
-  return json({ token, name });
+  // The nonce ties the token to the sign-in the app started, so a token taken from elsewhere is refused.
+  if (!data.nonce || claims.nonce !== data.nonce) throw fail('Sign-in was not accepted.', 401);
+  const { token } = await open(env, claims.sub);
+  return json({ token, name: claims.given_name || claims.name || '' });
 }
 
 // A new session: the player keeps the token, the server keeps only its hash.

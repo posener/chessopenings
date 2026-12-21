@@ -111,13 +111,24 @@
   // gets it. Each lesson's record carries `last`, the time it changed: the newer record wins, here and there.
   const SYNC = local('server') || 'https://chess.chess-e72.workers.dev'; // a test server can stand in
   const GOOGLE = '174645412629-a0ultq32fe8qcrdcq4rod5h15f8oc5n2.apps.googleusercontent.com'; // the Google sign-in client's ID: public, like on every page with a Google button
-  let account = local('account'), syncing = null, syncAgain = false, synced = 0, syncTimer = 0, gsi = null;
-  // The installed app signs in on Google's own page, and the server sends it back with the token in the address.
-  if (location.hash.startsWith('#signin=')) {
-    const h = new URLSearchParams(location.hash.slice(1));
-    account = { token: h.get('signin'), name: h.get('name') || '' };
-    local('account', account);
+  let account = local('account'), syncing = null, syncAgain = false, synced = 0, syncTimer = 0;
+  // Signing in is a trip to Google's page and back to this one, so Google names this site, and it works the
+  // same in the installed app. Google returns its signed token in the address's #fragment, which never reaches
+  // a server. The trip's state must come back unchanged, and its one-time nonce is sealed inside the token.
+  const back = new URLSearchParams(location.hash.slice(1)), trip = local('trip');
+  let arrived = null;
+  if (back.has('state') && (back.has('id_token') || back.has('error'))) {
     history.replaceState(null, '', location.pathname + location.search);
+    local('trip', null);
+    arrived = trip && back.get('state') === trip.state && back.get('id_token') ? { token: back.get('id_token'), nonce: trip.nonce } : { failed: true };
+  }
+  function goSignIn() {
+    const code = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const t = { state: code(), nonce: code() };
+    local('trip', t);
+    location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: GOOGLE, redirect_uri: new URL('./', location.href).href, response_type: 'id_token', scope: 'openid profile', nonce: t.nonce, state: t.state, prompt: 'select_account',
+    });
   }
   function put(kind, id, value) {
     prog.set(id, { ...value, last: Date.now() });
@@ -154,10 +165,10 @@
     syncing = null;
     if (syncAgain) { syncAgain = false; sync(); }
   }
-  async function signIn(credential) {
+  async function signIn(credential, nonce) {
     drawAccount('Signing in…');
     try {
-      const { token, name } = await call('/login', { credential });
+      const { token, name } = await call('/login', { credential, nonce });
       account = { token, name };
       local('account', account);
       await sync();
@@ -167,9 +178,7 @@
     account = null;
     synced = 0;
     local('account', null);
-    window.google?.accounts.id.disableAutoSelect();
     drawAccount(why);
-    googleButton();
   }
   function signOut() {
     const token = account?.token;
@@ -180,24 +189,9 @@
     $('acct').hidden = !GOOGLE && !account;
     $('accth').textContent = account ? (account.name ? `Signed in as ${account.name}` : 'Signed in') : 'Sync across devices';
     $('acctnote').textContent = note || (!account ? 'Sign in with Google to keep your progress on all your devices.' : synced ? 'Your progress syncs to your other devices.' : 'Syncing your progress…');
-    $('gbtn').hidden = !!account;
+    $('gsignin').hidden = !!account || !GOOGLE;
     $('signout').hidden = !account;
     $('save').hidden = !!account;
-  }
-  // Google's button, loaded only when the menu opens for someone signed out.
-  function googleButton() {
-    if (!GOOGLE || account || !side.open) return;
-    gsi ||= new Promise((ok, no) => {
-      const js = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true, onload: ok, onerror: no });
-      document.head.append(js);
-    }).then(() => {
-      // In the installed app a popup cannot come back, so it goes to Google's page and back instead.
-      const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-      google.accounts.id.initialize({ client_id: GOOGLE, ux_mode: home ? 'redirect' : 'popup', login_uri: SYNC + '/login', callback: r => signIn(r.credential), auto_select: false });
-    });
-    gsi.then(() => {
-      if (!account && !$('gbtn').childElementCount) google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: 260 });
-    }).catch(() => { gsi = null; drawAccount('Google sign-in did not load. Check the connection and open the menu again.'); });
   }
 
   // Moves already explained to this player for this colour are not explained again at length.
@@ -828,8 +822,9 @@
   // The side menu. The lesson pauses while it is open and goes on where it was when it closes.
   const side = $('side');
   let away = false;
-  $('more').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); side.showModal(); googleButton(); };
+  $('more').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); side.showModal(); };
   $('signout').onclick = signOut;
+  $('gsignin').onclick = goSignIn;
   const outside = (e, d) => { const b = d.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
   const resume = () => { if (away) return void (away = false); if (live() && S.phase === 'wait') timer = setTimeout(theirs, 500); else narrate(); };
   side.onclick = e => { if (e.target.closest('[data-close]') || outside(e, side)) side.close(); };
@@ -950,7 +945,8 @@
   addEventListener('pointerdown', () => { if (prefs.awake && !lock) keepOn(); }, true);
   keepOn();
   drawAccount();
-  sync();
+  if (arrived?.token) signIn(arrived.token, arrived.nonce);
+  else { if (arrived) drawAccount('Signing in did not finish. Try again.'); sync(); }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
   addEventListener('online', () => sync());
   Voice.connect($('slot')).catch(() => {});
