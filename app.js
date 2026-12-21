@@ -216,8 +216,6 @@
   const shown = () => (live() ? S.at : S.view);
   const stateAt = n => (n ? line().steps[n - 1].after : line().steps[0].before);
   const mine = () => step()?.by === line().side && !['end', 'advice'].includes(S.phase);
-  // A training run ends on one screen: how it went, and what to do next.
-  const runOver = () => S.phase === 'end' && S.mode === 'drill';
 
   // `now` skips the opening screen and starts with the first move.
   function start(id, mode, now) {
@@ -254,7 +252,6 @@
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
     if (S.phase === 'ask') return S.mode === 'learn' ? played() : null;
-    if (S.phase === 'end' && !runOver()) { S.phase = 'advice'; return show(); }
     follow(advice(S.at > 0));
   }
   function played(quick) {
@@ -478,16 +475,19 @@
       if (S.msg) return { ...out, beats: fromText(n.ask), msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
       return { ...out, tail: `<p class="so"><span>${esc(x.words)}</span></p>`, beats: [...(from ? [sayOnly(from)] : []), ...fromText(n.ask), sayOnly(`So, ${x.words.toLowerCase()}.`)] };
     }
-    const plan = fromText(l.plan);
-    if (S.mode === 'learn') return { ...out, head: 'Your plan from here', beats: plan, acts: [['next', 'What next?']] };
+    // What to do next goes under the summary: its title, which line, and why.
+    const a = advice(true), why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
+    const next = {
+      tail: `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`,
+      acts: [['next', a.go], ['map', 'Your progress']],
+    };
+    const said = [sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))];
+    if (S.mode === 'learn') return { ...out, head: 'Your plan from here', beats: [...fromText(l.plan), ...said], ...next };
     const head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
     const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
     const cheers = !S.slips ? CLEAN : S.slips === 1 ? CLOSE : MORE, cheer = cheers[(prog.get(l.id)?.runs || 0) % cheers.length];
     const was = [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' ');
-    // The suggestion that used to follow on its own screen: its title, which line, and why.
-    const a = advice(true), why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
-    const up = `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`;
-    return { ...out, head, sub: S.result, was, tail: up, beats: [sayOnly(`${head}. ${cheer}`), sayOnly(`${S.result}.`), sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))], acts: [['next', a.go], ['map', 'Your progress']] };
+    return { ...out, head, sub: S.result, was, beats: [sayOnly(`${head}. ${cheer}`), sayOnly(`${S.result}.`), ...said], ...next };
   }
 
   function show(moved) {
@@ -509,7 +509,7 @@
       done: () => {
         beat = -1;
         drawBeat();
-        if (Voice.on && live() && ((S.phase === 'end' && !runOver()) || (S.mode === 'learn' && ['intro', 'why', 'opp'].includes(S.phase))) && here === JSON.stringify([S.id, S.at, S.phase, S.view])) timer = setTimeout(next, 450);
+        if (Voice.on && live() && ((S.mode === 'learn' && ['intro', 'why', 'opp'].includes(S.phase))) && here === JSON.stringify([S.id, S.at, S.phase, S.view])) timer = setTimeout(next, 450);
       },
     });
     Voice.warm(ahead());
