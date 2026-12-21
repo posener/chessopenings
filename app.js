@@ -518,7 +518,6 @@
     drawBoard(moved);
     drawCoach();
     drawBeat();
-    $('pick').value = S.id;
     const now = road(l, n);
     $('l-name').textContent = label(l);
     $('l-sub').textContent = as(l).replace(' as', '') + (now ? `. ${now.name}` : '');
@@ -533,7 +532,6 @@
     $('hint').setAttribute('aria-pressed', asking && S.hints > 0);
     $('hintn').textContent = asking && S.hints ? `${S.hints}/${total}` : '';
     { const t = !asking ? 'Hint' : S.hints < total ? `Hint ${S.hints + 1} of ${total}` : 'Hear the hints again'; $('hint').title = t; $('hint').setAttribute('aria-label', t); }
-    $('forget').hidden = !prog.get(S.id)?.seen;
     // The same game, from the same side, at the move on show.
     const played = l.steps.slice(0, S.at).map(x => x.san.replace(/[+#]/g, '')).join('_');
     $('lichess').href = `https://lichess.org/analysis${played ? '/pgn/' + played : ''}?color=${flipped() ? 'black' : 'white'}${played ? '#' + n : ''}`;
@@ -583,12 +581,6 @@
     drawCoach();
     drawBeat();
     if (sound && Voice.on) narrate();
-  }
-  function drawPick() {
-    const g = new Map();
-    for (const l of LINES.values()) { const k = `${l.group}, as ${colour(l.side)}`; g.has(k) ? g.get(k).push(l) : g.set(k, [l]); }
-    $('pick').innerHTML = [...g].map(([k, ls]) => `<optgroup label="${esc(k)}">${ls.map(l => `<option value="${esc(l.id)}">${esc(l.name)}${spots.has(l.id) ? ` (level ${spots.get(l.id).level})` : ''}</option>`).join('')}</optgroup>`).join('');
-    $('pick').value = S.id;
   }
   function mini(l) {
     const b = l.steps.at(-1).after.board;
@@ -697,10 +689,6 @@
 
   $('coach').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.mk')) e.target.click(); };
 
-  // The lesson settings sit beside the board on a wide screen and in the menu on a phone.
-  const narrow = matchMedia('(max-width:640px)'), menu = $('menu');
-  const settle = () => { narrow.matches ? $('pick').parentNode.after($('setup')) : $('extra').append($('setup')); draw(); };
-  narrow.addEventListener('change', settle);
   // The menu button sits left of the title where the title bar shows, else above the board.
   const roomy = matchMedia('(min-width:641px) and (min-height:481px)');
   const placeMenu = () => (roomy.matches ? $('top') : $('bar')).prepend($('more'));
@@ -713,12 +701,7 @@
     const { width: w, height: h } = e.contentRect;
     if (Math.abs(w - tallW) > 1 || h > tall) { tallW = w; tall = h; $('trainer').style.setProperty('--tall', `${h}px`); }
   }).observe($('trainer'));
-  const shut = () => { if (menu.open) menu.close(); };
-  $('line').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); menu.showModal(); };
-  $('close').onclick = shut;
-  menu.onclick = e => { if (e.target === menu) shut(); };
-  const open = id => { shut(); start(id, 'learn'); };
-  $('pick').onchange = e => open(e.target.value);
+  const open = id => start(id, 'learn');
   $('again').onclick = () => start(S.id, S.mode);
   // Turning the board plays the same opening from the other side: the same line where there is one,
   // else the one that shares the most moves. Turning it back returns to the line you came from.
@@ -740,7 +723,6 @@
   const side = $('side');
   let away = false;
   $('more').onclick = () => { clearTimeout(timer); Voice.stop(); beat = -1; drawBeat(); side.showModal(); };
-  $('sideclose').onclick = () => side.close();
   const outside = (e, d) => { const b = d.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
   const resume = () => { if (away) return void (away = false); if (live() && S.phase === 'wait') timer = setTimeout(theirs, 500); else narrate(); };
   side.onclick = e => { if (e.target.closest('[data-close]') || outside(e, side)) side.close(); };
@@ -759,25 +741,7 @@
   $('tomap').onclick = () => { away = true; side.close(); showMap(); };
   $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { away = true; mapd.close(); open(b.dataset.id); $('trainer').scrollIntoView(); } };
   addEventListener('resize', () => { if (mapd.open && wide() !== cols) drawMap(); });
-  $('moves').onclick = e => { const b = e.target.closest('[data-ply]'); if (b) { shut(); look(+b.dataset.ply); } };
-  // Two clicks for anything that loses data.
-  const sure = (b, text, act) => {
-    if (b.dataset.sure) return act();
-    const was = b.textContent;
-    b.dataset.sure = 1;
-    b.textContent = text;
-    setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = was; } }, 4000);
-  };
-  $('forget').onclick = e => sure(e.target, 'Tap again to forget it', () => {
-    put('prog', S.id, { box: 0, due: 0, runs: 0, miss: {}, seen: false });
-    delete e.target.dataset.sure;
-    e.target.textContent = 'Forget my progress here';
-    learnt();
-    shut();
-    start(S.id, 'learn');
-    drawList();
-    drawTop();
-  });
+  $('moves').onclick = e => { const b = e.target.closest('[data-ply]'); if (b) look(+b.dataset.ply); };
   $('find').oninput = drawList;
   $('list').onclick = e => {
     const row = e.target.closest('[data-id]');
@@ -794,7 +758,6 @@
   const boot = was => {
     build();
     learnt();
-    drawPick();
     Voice.on = prefs.voice;
     Voice.choose(prefs.who || '');
     Voice.speed(prefs.speed);
@@ -804,7 +767,7 @@
     else {
       suggest();
     }
-    settle();
+    draw();
     drawList();
     drawTop();
     drawVoice();
