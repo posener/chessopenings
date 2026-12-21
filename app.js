@@ -690,6 +690,11 @@
   const narrow = matchMedia('(max-width:640px)'), menu = $('menu');
   const settle = () => { narrow.matches ? $('pick').parentNode.after($('setup')) : $('extra').append($('setup')); draw(); };
   narrow.addEventListener('change', settle);
+  // The menu button sits left of the title where the title bar shows, else above the board.
+  const roomy = matchMedia('(min-width:641px) and (min-height:481px)');
+  const placeMenu = () => (roomy.matches ? $('top') : $('bar')).prepend($('more'));
+  roomy.addEventListener('change', placeMenu);
+  placeMenu();
   // A voice bar shown by the app around this page makes it shorter while it speaks. The board keeps
   // the size it had, and the text box gives up that room instead, so nothing jumps.
   let tallW = 0, tall = 0;
