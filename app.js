@@ -164,7 +164,7 @@
   // at: moves played so far. view: the position on show while looking back, -1 for the live one.
   const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, lights: 0, result: '' };
   const prefs = { voice: true, speed: 1, ...local('prefs') };
-  let timer = 0, beats = [], beat = -1, only = null;
+  let timer = 0, beats = [], beat = -1, only = null, canLive = false;
   const line = () => LINES.get(S.id);
   const step = () => line().steps[S.at];
   const live = () => S.view < 0;
@@ -237,14 +237,14 @@
   }
   // A few ways to say the same thing, so the coach does not sound like a machine.
   const pick = list => list[Math.floor(Math.random() * list.length)];
-  const NOPE = ['That is not this line’s move. Try again.', 'Not quite. Have another look.', 'Good try, but this line plays something else.', 'Not this one. What is the position asking for?'];
+  const NOPE = ['That is not this line’s move. Try again.', 'Not this move. Look again.', 'This line plays something else.', 'Not this one. What does the position need?'];
   const TWIN = ['A good move, but it belongs to another lesson. This line plays something else.', 'A real move, just from a different lesson. This line goes another way.'];
-  const MEH = ['That move is possible, but it does not solve the problem.', 'Playable, but it leaves the problem where it is.', 'Legal, yes. Helpful, not really. Look at the problem again.'];
+  const MEH = ['That move is possible, but it does not solve the problem.', 'Playable, but it leaves the problem where it is.', 'That move does not deal with the problem. Look again.'];
   const LOSS = ['That move loses material. It can simply be taken.', 'Careful: that piece can just be taken.', 'That gives material away for nothing.'];
-  const YES = ['Yes.', 'Right.', 'Exactly.', 'Good.', 'Spot on.'];
-  const CLEAN = ['Not a single slip.', 'Textbook.', 'That is how it is done.', 'Clean as a whistle.'];
-  const CLOSE = ['So close.', 'Nearly perfect.', 'One slip. Next time, none.'];
-  const MORE = ['Every miss is a lesson.', 'Each run makes the next one easier.', 'The tricky moves are the ones worth learning.'];
+  const YES = ['Yes.', 'Right.', 'Correct.', 'Good.'];
+  const CLEAN = ['No mistakes.', 'Every move right.', 'A clean run.'];
+  const CLOSE = ['Nearly perfect.', 'Almost a clean run.', 'Just one mistake.'];
+  const MORE = ['Go over the missed moves once more.', 'Each run makes the next one easier.', 'The missed moves are the ones to learn.'];
   // If the moved piece can simply be won, say by what.
   const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
   function gain(s, sq) {
@@ -325,13 +325,30 @@
   }
   const ago = d => d < 2 || d >= 400 ? 'You have not played it for a while.' : `You last played it ${d < 7 ? 'a few days' : d < 14 ? 'about a week' : d < 30 ? 'a few weeks' : d < 60 ? 'about a month' : 'months'} ago.`;
   const when = d => d < 1 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
+  // The learner's record on a line, shown before it starts.
+  function record(l) {
+    const p = prog.get(l.id);
+    if (!p?.seen) return '<p class="rec">You have not played this line yet.</p>';
+    const day = new Date(p.last || Date.now()); day.setHours(0, 0, 0, 0);
+    const ago = Math.round((dayStart() - day) / 864e5), due = Math.round((p.due - dayStart()) / 864e5), runs = p.runs || 0, clean = cleanRuns(p);
+    const missed = Object.entries(p.miss || {}).filter(([i]) => l.steps[i]).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([i, n]) => `${number(+i)}${l.steps[i].san}${n > 1 ? ` (${n} times)` : ''}`);
+    const rows = [
+      ['Trained', runs ? `${runs === 1 ? 'Once' : runs + ' times'}, ${clean ? (clean === runs ? 'every time' : clean) + ' without a mistake' : 'not yet without a mistake'}` : 'Not yet. You have heard the reasons.'],
+      runs && ['Last run', p.bad ? `${p.bad} ${p.bad === 1 ? 'mistake' : 'mistakes'}` : 'No mistakes'],
+      ['Last played', ago < 1 ? 'Today' : ago === 1 ? 'Yesterday' : `${ago} days ago`],
+      missed.length && ['Moves you miss', missed.join(', ')],
+      runs && ['Next review', due < 1 ? 'Due now' : when(due)[0].toUpperCase() + when(due).slice(1)],
+    ].filter(Boolean);
+    return `<dl class="rec">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  }
   // What to do next, and why. `done` means right after a lesson, when its result counts too.
   function advice(done) {
     const l = line();
     if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now train it', why: 'You know the reasons. Now play the moves with no help: that is what makes them stick.', go: 'Train' };
     if (done && S.slips) return S.slips > 2 || often(l)
       ? { l, mode: 'learn', title: 'Hear this one again', why: 'Go through the reasons once more before you move on. Then the moves will follow from them.', go: 'Learn it again' }
-      : { l, mode: 'drill', title: 'One more try', why: 'So close. Find every move once, and you are ready for the next line.', go: 'Train again' };
+      : { l, mode: 'drill', title: 'One more try', why: 'One more run. Find every move, and you are ready for the next line.', go: 'Train again' };
     const ready = done ? 'You found every move, so you can move on. ' : '';
     const back = dueIds().map(id => LINES.get(id)).filter(x => !done || x.id !== l.id)
       .sort((a, b) => weak(b) - weak(a) || prog.get(a.id).box - prog.get(b.id).box || prog.get(a.id).due - prog.get(b.id).due)[0];
@@ -349,7 +366,7 @@
       return { l: n, mode: 'learn', title: `Next: ${to.label}`, why: `${passed ? `That was the last line of level ${from.level} as ${colour(from.side)}. ` : ready}${to.why}`, go: 'Start' };
     }
     const soon = [...LINES.values()].filter(x => prog.get(x.id)?.seen).sort((a, b) => prog.get(a.id).due - prog.get(b.id).due)[0], d = soon ? Math.round((prog.get(soon.id).due - dayStart()) / 864e5) : 0;
-    return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. Go and play a real game! The next one to come back is ${label(soon || l)}, ${when(d)}.`, go: 'Train it now' };
+    return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. Go and play a real game. The next one to come back is ${label(soon || l)}, ${when(d)}.`, go: 'Train it now' };
   }
   // The opening screen: the suggested lesson, before anything is played.
   function suggest() {
@@ -378,7 +395,7 @@
       const a = advice(S.at > 0);
       return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'See the map']] };
     }
-    if (S.phase === 'intro') return { ...out, acts: prog.get(l.id)?.told ? [['train', 'Skip to training'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to training']], head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
+    if (S.phase === 'intro') return { ...out, tail: record(l), acts: prog.get(l.id)?.told ? [['train', 'Skip to training'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to training']], head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
     if (S.phase === 'wait') return { ...out, head: S.at && last.by === l.side ? `${YES[S.at % YES.length]} ${last.words}` : `You play ${you}`, beats: S.at && last.by === l.side && S.mode === 'learn' ? fromText(noteOf(last).why) : [], quiet: true };
     if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, beats: [...fromText(noteOf(last).why || 'There is no note for this move.'), ...(fork(l, S.at - 1) || [])] };
     if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...fromText(noteOf(last).why), ...(fork(l, S.at - 1) || [])] };
@@ -425,6 +442,20 @@
         if (Voice.on && live() && (S.phase === 'end' || (S.mode === 'learn' && ['intro', 'why', 'opp'].includes(S.phase))) && here === JSON.stringify([S.id, S.at, S.phase, S.view])) timer = setTimeout(next, 450);
       },
     });
+    Voice.warm(ahead());
+  }
+  // What a lesson will most likely say next, so the natural voice can make it in advance.
+  function ahead() {
+    const l = line();
+    if (S.mode !== 'learn' || !live() || !['intro', 'ask', 'why', 'opp', 'wait'].includes(S.phase)) return [];
+    const they = colour(other(l.side)), out = [];
+    for (const i of [S.at, S.at + 1]) {
+      const v = l.steps[i];
+      if (!v) { out.push(...fromText(l.plan)); break; }
+      const n = noteOf(v);
+      out.push(...(v.by === l.side ? [...fromText(n.ask), sayOnly(`So, ${v.words.toLowerCase()}.`)] : [sayOnly(`${they} plays ${v.words.toLowerCase()}.`)]), ...fromText(n.why), ...(fork(l, i) || []));
+    }
+    return out.map(b => b.say);
   }
 
   // ---------- drawing ----------
@@ -577,10 +608,25 @@
     $('voice').setAttribute('aria-checked', Voice.on && Voice.ready);
     $('voice').disabled = !Voice.ready;
     document.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === prefs.speed));
+    drawLive();
     $('voicenote').textContent = Voice.problem || (Voice.ready ? '' : 'This app cannot read aloud. Open the page in your phone’s browser to hear the lessons.');
     drawCoach();
     drawBeat();
     if (sound && Voice.on) narrate();
+  }
+  // The natural voice switch: shown where the device could run it, with how far the download or the check has got.
+  function drawLive() {
+    const v = Voice.live, mb = n => Math.round(n / 1e6);
+    $('natural').hidden = !canLive && v.state === 'off';
+    $('natural').setAttribute('aria-checked', ['loading', 'checking', 'on'].includes(v.state));
+    $('naturalnote').textContent = {
+      off: 'Downloads about 350 MB once. Best on Wi-Fi.',
+      loading: v.of > 5e7 ? `Getting it ready: ${mb(v.got)} of ${mb(v.of)} MB` : 'Getting it ready…',
+      checking: 'Checking that this device is fast enough…',
+      on: 'On',
+      slow: 'This device is too slow for it, so the lessons keep the usual voice.',
+      failed: 'It did not start on this device, so the lessons keep the usual voice.',
+    }[v.state];
   }
   function mini(l) {
     const b = l.steps.at(-1).after.board;
@@ -676,6 +722,14 @@
   $('main').onclick = next;
   $('hint').onclick = hint;
   $('voice').onclick = () => { if (!Voice.ready) return; Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); drawVoice(); if (!Voice.on) { Voice.stop(); beat = -1; drawBeat(); } };
+  $('natural').onclick = async () => {
+    if (['loading', 'checking', 'on'].includes(Voice.live.state)) { prefs.live = false; local('prefs', prefs); return Voice.liveOff(); }
+    prefs.live = true;
+    local('prefs', prefs);
+    const end = await Voice.liveOn(true);
+    if (end === 'slow' || end === 'failed') { prefs.live = end === 'slow' ? 'slow' : false; local('prefs', prefs); }
+    if (end === 'on' && Voice.on) Voice.say(['The natural voice is ready.'], {});
+  };
   $('who').onchange = e => { Voice.choose(prefs.who = e.target.value); local('prefs', prefs); drawVoice(); };
   document.querySelectorAll('[data-speed]').forEach(b => { b.onclick = () => { prefs.speed = +b.dataset.speed; local('prefs', prefs); Voice.speed(prefs.speed); drawVoice(); }; });
   $('coach').onclick = e => {
@@ -762,6 +816,7 @@
     Voice.choose(prefs.who || '');
     Voice.speed(prefs.speed);
     Voice.onChange(drawVoice);
+    Voice.onLive(drawLive);
     if (was?.form) ['find'].forEach((i, k) => { $(i).value = was.form[k] ?? ''; });
     if (was?.S?.phase && LINES.has(was.S.id) && was.S.at <= LINES.get(was.S.id).steps.length) { Object.assign(S, was.S); draw(); if (S.phase === 'wait') timer = setTimeout(theirs, 600); }
     else {
@@ -843,4 +898,6 @@
   keepOn();
   connect().catch(() => {});
   Voice.connect($('slot')).catch(() => {});
+  // A device that turned out too slow is not offered the natural voice again.
+  Voice.canLive().then(ok => { canLive = ok && prefs.live !== 'slow'; drawLive(); if (canLive && prefs.live === true) Voice.liveOn(false); });
 }

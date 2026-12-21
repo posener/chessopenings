@@ -1,8 +1,9 @@
 // Keeps the trainer working offline. The page and its files come from the network when it answers
 // within 3 seconds, so changes show at once; otherwise from the copy kept here. Fonts and recordings come
 // from the copy once they have been fetched: a recording never changes, since its name is a hash of its words.
-const KEEP = 'openings-v2';
-const FILES = ['./', 'rules.js', 'openings.js', 'lessons.js', 'course.js', 'voice/clips.js', 'voice.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+// So do the natural voice's code files, whose addresses name their exact version. The voice's model is kept by its own library.
+const KEEP = 'openings-v3';
+const FILES = ['./', 'rules.js', 'openings.js', 'lessons.js', 'course.js', 'voice/clips.js', 'voice/live.js', 'voice.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(KEEP).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== KEEP).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -22,5 +23,5 @@ self.addEventListener('fetch', e => {
   if (r.method !== 'GET') return;
   if (u.origin === location.origin && /\/voice\/[^/]+\.m4a$/.test(u.pathname)) e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => keep(r, res))));
   else if (u.origin === location.origin) e.respondWith(fresh(r));
-  else if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => keep(r, res))));
+  else if (/(^|\.)fonts\.(googleapis|gstatic)\.com$|^cdn\.jsdelivr\.net$/.test(u.hostname)) e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => keep(r, res))));
 });

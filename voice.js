@@ -1,5 +1,6 @@
-// Reads sentences aloud: from recordings made with a natural voice, in Claude's voice where the page is
-// offered it (Claude shows a reading-aloud bar around the page while it speaks), or in the device's own voice.
+// Reads sentences aloud: in the natural voice made on this device when it is switched on (voice/live.js),
+// from recordings made with it, in Claude's voice where the page is offered it (Claude shows a reading-aloud bar
+// around the page while it speaks), or in the device's own voice.
 // A part with a sentence that has no recording is read by one of the others.
 // Voice.say(sentences, {line, done, fail}) calls line(i) as each sentence starts. Only the latest call is heard.
 // A sentence's recording is named by a 53-bit hash of its words (cyrb53), in base 36.
@@ -15,7 +16,7 @@ const clipKey = s => {
 globalThis.Voice = (() => {
   const synth = window.speechSynthesis, device = !!(synth && window.SpeechSynthesisUtterance);
   const clips = globalThis.CLIPS || new Set(), audio = new Audio();
-  let tts = null, banned = false, token = 0, hooks = null, rate = 1, touched = false, keep = [], gap = 0, change = () => {};
+  let tts = null, banned = false, token = 0, hooks = null, rate = 1, touched = false, keep = [], gap = 0, change = () => {}, liveChange = () => {};
 
   const V = {
     key: clipKey,
@@ -25,14 +26,16 @@ globalThis.Voice = (() => {
     get ready() { return !banned && V.choices.length > 0 && !V.problem; },
     get touched() { return touched; },
     onChange(f) { change = f; },
+    onLive(f) { liveChange = f; },
     choose(w) { V.who = w; V.problem = ''; },
-    speed(r) { rate = r; tts?.setRate?.(r); audio.defaultPlaybackRate = audio.playbackRate = r; },
-    stop() { token++; hooks = null; clearTimeout(gap); audio.pause(); tts?.stop().catch(() => {}); if (device) synth.cancel(); },
+    speed(r) { rate = r; tts?.setRate?.(r); if (live.state !== 'on') audio.defaultPlaybackRate = audio.playbackRate = r; },
+    stop() { token++; hooks = null; clearTimeout(gap); audio.pause(); tts?.stop().catch(() => {}); if (device) synth.cancel(); drop(a => a.soon); },
     say(texts, h) {
       V.stop();
       const mine = token;
       hooks = h;
       if (banned || !texts.length) return h.fail?.();
+      if (live.state === 'on') return live_(texts, h, mine);
       const recorded = texts.every(t => clips.has(clipKey(t))), who = V.choices.includes(V.who) ? V.who : V.choices[0];
       if (who === 'natural' && recorded) return natural_(texts, h, mine);
       const other = who !== 'natural' ? who : device ? 'device' : tts ? 'claude' : '';
@@ -114,11 +117,152 @@ globalThis.Voice = (() => {
   const wake = () => {
     if (touched) return;
     touched = true;
-    if (clips.size) { audio.src = hush; audio.play().catch(() => {}); }
+    if (clips.size || live.state !== 'off') unlock();
     if (device && V.who !== 'claude' && !synth.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
   };
+  const unlock = () => { audio.src = hush; audio.play().catch(() => {}); };
   for (const e of ['touchend', 'click', 'keydown']) addEventListener(e, wake, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { const h = hooks; V.stop(); h?.fail?.(); } });
+
+  // ---------- the natural voice, made on this device ----------
+  // The worker makes one sentence at a time: first what is being said, then what will most likely be said next.
+  // Each sentence is kept, at its speed, so going back and hearing it again is instant.
+  const live = { state: 'off', got: 0, of: 0, error: '' }, FAST = 0.8, KEEP = 80;
+  const TEST = ['The knight comes out and guards the centre.', 'Black answers in the centre, and the bishop can come out.'];
+  const asks = new Map(), made = new Map(); // job -> what waits for it; words at a speed -> {id, p, url}
+  let worker = null, ids = 0, now = -1, loaded = null;
+  V.live = live;
+
+  // Sentences, so the first one can be heard while the rest are made. A short one joins the next.
+  const pieces = t => {
+    const out = [];
+    for (const x of (t.match(/[^.!?]+(?:[.!?]+['")\]]*|$)/g) || [t]).map(x => x.trim()).filter(Boolean)) out.length && out.at(-1).length < 24 ? (out[out.length - 1] += ' ' + x) : out.push(x);
+    return out;
+  };
+  function make(text, soon, keep) {
+    const key = rate + ' ' + text, had = made.get(key);
+    if (had) {
+      made.delete(key); made.set(key, had);
+      const a = asks.get(had.id);
+      if (soon && a && !a.soon) { a.soon = true; worker.postMessage({ hurry: had.id }); }
+      return had.p;
+    }
+    const id = ++ids, rec = { id, url: '' };
+    rec.p = new Promise((ok, no) => asks.set(id, { key, soon, keep, ok, no }));
+    rec.p.catch(() => {});
+    made.set(key, rec);
+    // The model's own pace changes less than the device voice's at the fast end, so Fast asks it for a little more.
+    worker.postMessage({ make: { id, text, speed: rate > 1 ? 1.3 : rate, soon } });
+    for (const [k, x] of made) { if (made.size <= KEEP) break; if (asks.has(x.id)) continue; URL.revokeObjectURL(x.url); made.delete(k); }
+    return rec.p;
+  }
+  // Takes back the jobs that are no longer wanted and not yet begun.
+  function drop(which) {
+    if (!worker) return;
+    const gone = [];
+    for (const [id, a] of asks) if (id !== now && !a.keep && which(a)) { gone.push(id); asks.delete(id); made.delete(a.key); a.no(new Error('dropped')); }
+    if (gone.length) worker.postMessage({ drop: gone });
+  }
+  function heard({ data: d }) {
+    if (d.of) { live.got = d.got; live.of = d.of; return liveChange(); }
+    if (d.loaded) return loaded?.ok();
+    if (d.start !== undefined) { now = d.start; return; }
+    if (d.id !== undefined) {
+      const a = asks.get(d.id);
+      asks.delete(d.id);
+      if (now === d.id) now = -1;
+      if (!a) return;
+      if (d.error) { made.delete(a.key); return a.no(new Error(d.error)); }
+      const url = URL.createObjectURL(new Blob([d.wav], { type: 'audio/wav' })), rec = made.get(a.key);
+      if (rec?.id === d.id) rec.url = url;
+      return a.ok({ url, secs: d.secs, ms: d.ms });
+    }
+    if (d.error) loaded ? loaded.no(new Error(d.error)) : off('failed', d.error);
+  }
+  function off(state, why) {
+    worker?.terminate();
+    loaded?.no(new Error('off'));
+    worker = null; loaded = null; now = -1;
+    for (const a of asks.values()) a.no(new Error('off'));
+    asks.clear();
+    for (const x of made.values()) if (x.url) URL.revokeObjectURL(x.url);
+    made.clear();
+    Object.assign(live, { state, error: why ? String(why.message || why) : '' });
+    if (why) console.warn('Natural voice:', why);
+    change();
+  }
+  const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('too slow')), ms))]);
+
+  // Whether this device could run it at all: it needs WebGPU, and a phone with little memory would not cope.
+  V.canLive = async () => {
+    if (!navigator.gpu || !window.Worker || (navigator.deviceMemory || 8) < 4) return false;
+    try { return !!(await navigator.gpu.requestAdapter()); } catch { return false; }
+  };
+  // Starts the natural voice. With check (the first time), it makes sure the device is fast enough: a sentence
+  // must take less time to make than to say. Resolves with the state it ends in: 'on', 'slow' or 'failed'.
+  V.liveOn = async check => {
+    if (worker) return live.state;
+    unlock(); // the switch is a touch, so the player may sound later
+    Object.assign(live, { state: 'loading', got: 0, of: 0, error: '' });
+    change();
+    worker = new Worker(new URL('voice/live.js', document.baseURI), { type: 'module' });
+    worker.onmessage = heard;
+    worker.onerror = e => { e.preventDefault?.(); loaded ? loaded.no(new Error(e.message || 'The voice did not start.')) : off('failed', e.message || 'The voice stopped.'); };
+    navigator.storage?.persist?.().catch(() => {});
+    try {
+      await new Promise((ok, no) => { loaded = { ok, no }; worker.postMessage({ load: true }); });
+      loaded = null;
+      if (check) {
+        live.state = 'checking';
+        change();
+        await within(make('Ready.', true, true), 60000);
+        let best = Infinity;
+        for (const t of TEST) { const r = await within(make(t, true, true), 30000); best = Math.min(best, r.ms / 1000 / r.secs); if (best < FAST) break; }
+        if (best >= FAST) { off('slow', `a sentence took ${best.toFixed(2)} times as long to make as to say`); forget(); return 'slow'; }
+      }
+      live.state = 'on';
+      change();
+      return 'on';
+    } catch (e) {
+      if (worker || live.state !== 'off') { off('failed', e); if (check) forget(); }
+      return live.state;
+    }
+  };
+  V.liveOff = () => off('off');
+  // Frees the space the model takes on a device that cannot use it.
+  const forget = () => navigator.storage?.getDirectory?.().then(d => d.removeEntry('voice', { recursive: true })).catch(() => {});
+  // Makes in advance what will most likely be said next.
+  V.warm = texts => {
+    if (live.state !== 'on') return;
+    const list = texts.flatMap(pieces), want = new Set(list.map(t => rate + ' ' + t));
+    drop(a => !a.soon && !want.has(a.key));
+    list.forEach(t => make(t, false));
+  };
+
+  function live_(texts, h, mine) {
+    const parts = texts.flatMap((t, k) => pieces(t).map(p => ({ k, p }))), jobs = parts.map(x => make(x.p, true));
+    let i = 0;
+    const next = () => {
+      if (mine !== token) return;
+      if (i >= parts.length) return h.done?.();
+      const j = i++;
+      jobs[j].then(c => {
+        if (mine !== token) return;
+        audio.src = c.url;
+        audio.defaultPlaybackRate = audio.playbackRate = 1;
+        audio.onended = () => { if (mine === token) gap = setTimeout(next, parts[j + 1]?.k === parts[j].k ? 180 : 260); };
+        audio.onerror = () => fallback(j);
+        audio.play().then(() => { if (mine === token && (!j || parts[j - 1].k !== parts[j].k)) h.line?.(parts[j].k); }, e => { if (e?.name !== 'AbortError') fallback(j); });
+      }, () => fallback(j));
+    };
+    // A sentence that could not be made or played: the rest goes to another voice.
+    const fallback = j => {
+      if (mine !== token) return;
+      const k = parts[j].k, rest = { ...h, line: x => h.line?.(x + k) };
+      device ? device_(texts.slice(k), rest, mine) : tts ? claude_(texts.slice(k), rest, mine) : h.fail?.();
+    };
+    next();
+  }
 
   V.connect = async slot => {
     const got = await window.claude?.use?.('tts');
