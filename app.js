@@ -187,8 +187,9 @@
   }
   function drawAccount(note) {
     $('acct').hidden = !GOOGLE && !account;
-    $('accth').textContent = account ? (account.name ? `Signed in as ${account.name}` : 'Signed in') : 'Sync across devices';
-    $('acctnote').textContent = note || (!account ? 'Sign in with Google to keep your progress on all your devices.' : synced ? 'Your progress syncs to your other devices.' : 'Syncing your progress…');
+    $('accth').hidden = !account;
+    $('accth').textContent = account?.name ? `Signed in as ${account.name}` : 'Signed in';
+    $('acctnote').textContent = note || (!account ? 'Keeps your progress on all your devices.' : synced ? 'Your progress syncs to your other devices.' : '');
     $('gsignin').hidden = !!account || !GOOGLE;
     $('signout').hidden = !account;
     $('save').hidden = !!account;
