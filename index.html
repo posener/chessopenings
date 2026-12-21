@@ -4,10 +4,16 @@
 <meta charset="utf-8">
 <title>Chess opening trainer</title>
 <meta name="claude:search" content="An interactive chess opening teacher with a playable board. For every move it states the problem in the position, explains why the move solves it, draws that reasoning on the board with red, blue and green arrows, and can read it aloud. Covers 33 opening lines that can be learned as White or as Black, then solved without help, with spaced repetition reviews and your own lines from PGN. Plum board, yellow highlights. Similar to Chessable or a chess coach.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Learn chess openings by their reasons: every move explained, drawn on the board and read aloud, then trained with spaced repetition. 33 lines for White and Black.">
 <meta name="theme-color" content="#3f1749">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233f1749'/%3E%3Ctext x='16' y='25' font-size='24' text-anchor='middle' fill='%23ffc933'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Openings">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Zilla+Slab:wght@600;700&display=swap">
 <style>
@@ -18,7 +24,8 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif;overflow-x:clip}
+body::before{content:"";position:fixed;z-index:30;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--field)}
+body{margin:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif;overflow-x:clip}
 h1,h2,h3,.head{font-family:"Zilla Slab",Rockwell,Georgia,serif;line-height:1.1;margin:0;text-wrap:balance}
 h1{font-size:clamp(26px,4vw,34px)}h2{font-size:clamp(28px,4.5vw,42px)}h3{font-size:25px}
 p{margin:0}
@@ -110,7 +117,9 @@ button,select{cursor:pointer}
 select{width:100%;min-height:48px;padding:8px 12px;background:var(--panel);color:#fff;border:2px solid #8b5c96;border-radius:6px;font-weight:400}
 select option,select optgroup{background:#3f1749;color:#fff}
 #voicenote{font-size:15px;color:#e6cfe6}
-dialog{width:min(520px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;border:0;border-radius:10px;padding:18px;background:var(--field);color:#fff;--act:#ffc933;--on-act:#24102b}
+#install{display:grid;gap:6px;justify-items:start}#install[hidden]{display:none}#install p{font-size:15px;color:#e6cfe6}
+#installbtn{min-height:44px;padding:6px 14px;border:2px solid #ffc933;border-radius:6px;background:none;color:#ffc933;font-weight:700}#installbtn[hidden]{display:none}
+dialog{width:min(520px,calc(100% - 20px));max-height:calc(100% - 20px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;border:0;border-radius:10px;padding:18px;background:var(--field);color:#fff;--act:#ffc933;--on-act:#24102b}
 dialog::backdrop{background:#1b0821b8}
 dialog>div{display:grid;gap:14px}
 dialog h2{font-size:26px}
@@ -185,7 +194,7 @@ form textarea{min-height:120px;resize:vertical}
 @media(max-width:900px){.level{grid-template-columns:minmax(0,1fr);gap:16px}}
 /* phone: the board, the words and the buttons share one screen */
 @media(max-width:640px){
-#trainer{height:100%;min-height:540px;max-height:960px;padding:8px 10px;container-type:size}
+#trainer{height:calc(100% + env(safe-area-inset-bottom,0px));min-height:540px;max-height:960px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));container-type:size}
 #top,#extra{display:none}
 #play{height:100%;display:flex;flex-direction:column;align-items:stretch;gap:8px}
 #boardwrap{align-self:center;flex:none;min-width:0;max-width:none;width:min(100%,calc(var(--tall,100cqh) - 278px),calc(100cqh - 188px))}
@@ -244,6 +253,7 @@ form textarea{min-height:120px;resize:vertical}
   <label id="whobox" hidden>Voice<select id="who"><option value="claude">Claude’s voice (shows a reading-aloud bar)</option><option value="device">This device’s voice (no bar)</option></select></label>
   <label id="speedbox">Voice speed<select id="speed"><option value="0.8">Slow</option><option value="1" selected>Normal</option><option value="1.2">Fast</option></select></label>
   <p id="voicenote" role="status"></p>
+  <div id="install" hidden><button id="installbtn" hidden>Install as an app</button><p id="installtip"></p></div>
   <button class="btn" id="close">Back to the board</button>
 </div></dialog>
 

@@ -1,0 +1,23 @@
+// Keeps the trainer working offline. The page and its files come from the network when it answers
+// within 3 seconds, so changes show at once; otherwise from the copy kept here. Fonts come from the copy.
+const KEEP = 'openings-v1';
+const FILES = ['./', 'rules.js', 'openings.js', 'lessons.js', 'course.js', 'voice.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+
+self.addEventListener('install', e => e.waitUntil(caches.open(KEEP).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== KEEP).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+
+const keep = (r, res) => { if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(KEEP).then(c => c.put(r, copy)); } return res; };
+const kept = r => caches.match(r, { ignoreSearch: true }).then(m => m || (r.mode === 'navigate' ? caches.match('./') : undefined));
+
+function fresh(r) {
+  const net = fetch(r).then(res => keep(r, res));
+  const slow = new Promise(ok => setTimeout(ok, 3000)).then(() => kept(r)).then(m => m || net);
+  return Promise.race([net, slow]).catch(() => kept(r).then(m => m || Response.error()));
+}
+
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET') return;
+  if (u.origin === location.origin) e.respondWith(fresh(r));
+  else if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => keep(r, res))));
+});

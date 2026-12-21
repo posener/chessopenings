@@ -771,6 +771,29 @@
     drawVoice();
   };
   hot?.ready ? hot.ready(boot) : boot(hot?.data);
+
+  // ---------- installing ----------
+  // As a website it can live on the home screen and work offline. Not inside Claude, which shows it in a frame.
+  const framed = window.top !== window;
+  if ('serviceWorker' in navigator && window.isSecureContext && !framed) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const ua = navigator.userAgent, apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1 && !/Android/.test(ua));
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let offer = null;
+  function drawInstall() {
+    $('install').hidden = framed || installed() || (!offer && !apple);
+    $('installbtn').hidden = !offer;
+    $('installtip').textContent = offer ? 'It then opens from your home screen, full screen, and works offline.' : 'To install it, tap Share, then Add to Home Screen. It then opens full screen and works offline.';
+  }
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; drawInstall(); });
+  addEventListener('appinstalled', () => { offer = null; drawInstall(); });
+  $('installbtn').onclick = async () => {
+    if (!offer) return;
+    offer.prompt();
+    await offer.userChoice.catch(() => {});
+    offer = null;
+    drawInstall();
+  };
+  drawInstall();
   connect().catch(() => {});
   Voice.connect($('slot')).catch(() => {});
 }

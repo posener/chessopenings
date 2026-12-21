@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Chess opening trainer",
+  "short_name": "Openings",
+  "description": "Learn chess openings by their reasons, then train them.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#3f1749",
+  "theme_color": "#3f1749",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
