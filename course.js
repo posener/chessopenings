@@ -1,94 +1,103 @@
 // The order to learn in, and the names of the roads an opening splits into.
-// LEVELS: for each colour, lessons in order as [progress key, short label, why this one].
+// LEVELS: one path each, lessons in order as [progress key, short label, why this one]. White and Black lessons
+// take turns where they can, and practice of both sides ("~both") comes after both of its colours.
 // NAMES: moves -> name. "*" marks a move that stays on the main line of its opening.
 const LEVELS = [
-  {
-    w: { name: 'First games', why: 'One opening as White, against the most common reply. Its ideas return in every other line.', steps: [
-      ['it-quiet', 'Italian, main line', 'The calm main road. Develop, castle, then prepare d4.'],
-      ['it-knights', 'Two Knights', 'The same first moves, but Black brings the other knight out first. Now f7 can be attacked.'],
-      ['it-philidor', 'Philidor', 'Black protects e5 with a pawn. See how that gives White more space.'],
-    ] },
-    b: { name: 'First games', why: 'One answer to 1.e4, one answer to 1.d4, and how to stop the quick mate beginners try.', steps: [
-      ['e5-scholar', 'Stop Scholar’s Mate', 'The quick mate on f7 is the first trick to know. Stop it and gain time.'],
-      ['e5-ital', 'Italian, main line', 'The same opening as White’s first lesson, seen from the other side.'],
-      ['qd-main', 'Queen’s Gambit', 'One solid answer to 1.d4. Hold d5, castle, then free the bishop.'],
-    ] },
-  },
-  {
-    w: { name: 'An answer to everything', why: 'Black does not have to reply 1...e5. Here is one plan against each other common first move.', steps: [
-      ['sic-d5', 'Sicilian 2...d5', 'Against 1...c5 you prepare d4 with c3. Here Black hits the centre at once.'],
-      ['sic-nf6', 'Sicilian 2...Nf6', 'The same c3 plan, but Black attacks e4 with the knight, so the pawn moves on.'],
-      ['french', 'French', 'Black blocks with e6 and d5. Take space with e5 and learn to hold d4.'],
-      ['caro-w', 'Caro-Kann', 'The same space idea as in the French, but Black’s bishop gets out first.'],
-      ['scandi', 'Scandinavian', 'Black’s queen comes out early. Gain time by attacking it.'],
-    ] },
-    b: { name: 'An answer to everything', why: 'Your two answers stay the same. These are the other set-ups White can choose against them.', steps: [
-      ['it-knights~b', 'Two Knights', 'Attack e4 with the knight, and learn what to do when White goes for f7.'],
-      ['e5-scotch', 'Scotch', 'White opens the centre early. Put pressure on the knight that lands on d4.'],
-      ['e5-ruy', 'Ruy Lopez', 'White presses the knight that protects e5. Learn when the threat is real.'],
-      ['qd-london', 'London', 'White’s bishop comes to f4. Hit the centre with c5 and meet that bishop with yours.'],
-      ['qd-exch', 'Queen’s Gambit Exchange', 'White trades on d5 early. That opens the way for your light-squared bishop.'],
-    ] },
-  },
-  {
-    w: { name: 'Sharp replies', why: 'Black hits back, or plays a rarer defence. Exact moves matter more here.', steps: [
-      ['it-liver', 'Fried Liver', 'Punish one natural-looking mistake in the Two Knights.'],
-      ['it-traxler', 'Traxler', 'Black ignores the threat to f7 and counter-attacks. Learn the safe way to take.'],
-      ['it-petrov', 'Petrov', 'Black attacks e4 instead of protecting e5. Learn how to answer the copy.'],
-      ['pirc', 'Pirc', 'Black lets you have the whole centre. Castle on the other side and attack.'],
-    ] },
-    b: { name: 'Sharp tries', why: 'White gives up a pawn or leaves the usual plan. Exact moves matter more here.', steps: [
-      ['e5-kg', 'King’s Gambit', 'White offers a pawn on move two. Take it, then give it back to develop.'],
-      ['e5-vienna', 'Vienna Gambit', 'White prepares f4 first. Answer in the centre with d5.'],
-      ['lon-qb6~b', 'London, b2 attack', 'A sharper answer to the London. Attack b2, the pawn its bishop left behind.'],
-      ['qd-catalan', 'Catalan', 'White’s bishop goes to g2. Take on c4 and gain time with a6 and b5.'],
-    ] },
-  },
-  {
-    w: { name: 'A second opening, 1.d4', why: 'Slower positions with a clear plan. The London comes first, then the Queen’s Gambit.', steps: [
-      ['lon-main', 'London', 'One set-up that fits almost every reply to 1.d4.'],
-      ['lon-bf5', 'London, copycat', 'Black copies your bishop move. See why the copy goes wrong.'],
-      ['lon-qb6', 'London, b2 attack', 'Black goes for b2, the pawn your bishop left behind.'],
-      ['lon-kid', 'London v King’s Indian', 'Black castles behind g6 and Bg7. Keep a retreat ready for your bishop.'],
-      ['qd-main~w', 'Queen’s Gambit', 'You offer the c-pawn to pull Black away from the centre. Black declines.'],
-      ['qg-acc', 'Queen’s Gambit Accepted', 'Black takes the pawn. See why White gets it back.'],
-      ['qg-trap', 'Greedy ...b5', 'Black tries to keep the extra pawn. Learn how that loses material.'],
-      ['qg-slav', 'Slav', 'Black supports d5 with the c-pawn, so the bishop on c8 stays free.'],
-      ['qg-exch', 'Queen’s Gambit Exchange', 'You trade on d5 early, which fixes the pawns and makes your plan clear.'],
-    ] },
-    b: { name: 'A second defence', why: 'The Caro-Kann is another solid answer to 1.e4. The Slav uses the same idea against 1.d4.', steps: [
-      ['ck-exch', 'Caro-Kann Exchange', 'The simplest line first. Equal pawns, and your bishop gets out to g4.'],
-      ['ck-adv', 'Caro-Kann Advance', 'White takes space with e5. Bring the bishop out, then attack d4 with c5.'],
-      ['ck-class', 'Caro-Kann Classical', 'Take on e4 and attack the knight with your bishop at once.'],
-      ['ck-two', 'Caro-Kann Two Knights', 'White holds back the d-pawn. Pin the knight and trade for it.'],
-      ['ck-panov', 'Caro-Kann Panov', 'White attacks d5 again. You get a target: the lone pawn on d4.'],
-      ['qg-slav~b', 'Slav', 'The c6 idea against 1.d4. Support d5 and keep the bishop free.'],
-    ] },
-  },
-  {
-    w: { name: 'More ways to play', why: 'Other good openings. Pick the ones you like. Nobody needs them all.', steps: [
-      ['e5-scotch~w', 'Scotch', 'Open the centre on move three instead of preparing d4.'],
-      ['e5-vienna~w', 'Vienna Gambit', 'Bring out the b1 knight, then push f4.'],
-      ['e5-kg~w', 'King’s Gambit', 'Give a pawn on move two to open the f-file and win the centre.'],
-      ['e5-ruy~w', 'Ruy Lopez', 'Put pressure on the knight that protects e5. There is more to know than in the Italian.'],
-      ['ck-exch~w', 'Caro-Kann Exchange', 'The simplest answer to the Caro-Kann. Trade on d5 and develop.'],
-      ['ck-class~w', 'Caro-Kann Classical', 'Develop the knight instead of pushing e5, and chase Black’s bishop.'],
-      ['ck-panov~w', 'Caro-Kann Panov', 'Trade on d5, then attack it again with c4.'],
-      ['ck-two~w', 'Caro-Kann Two Knights', 'Bring both knights out before the d-pawn. Here Black gives up a bishop for one.'],
-      ['qd-catalan~w', 'Catalan', 'Put the bishop on g2, where it looks through the whole centre.'],
-    ] },
-    b: { name: 'More ways to play', why: 'Other good defences. Pick the ones you like. Nobody needs them all.', steps: [
-      ['scandi~b', 'Scandinavian', 'Challenge e4 on move one. The queen comes out early, so learn where it is safe.'],
-      ['french~b', 'French', 'Block with e6 and d5, then attack the base of White’s pawn chain on d4.'],
-      ['sic-d5~b', 'Sicilian 2...d5', 'White answers the Sicilian with c3. Hit the centre before it is ready.'],
-      ['sic-nf6~b', 'Sicilian 2...Nf6', 'The same start, but you attack e4 and invite the pawn forward.'],
-      ['it-petrov~b', 'Petrov', 'Attack e4 instead of protecting e5. Learn when to stop copying.'],
-      ['it-philidor~b', 'Philidor', 'Protect e5 with a pawn. Solid, but with less space.'],
-      ['pirc~b', 'Pirc', 'Give White the centre, then attack it.'],
-      ['qg-acc~b', 'Queen’s Gambit Accepted', 'Take the c-pawn, and develop while White wins it back.'],
-      ['lon-kid~b', 'King’s Indian v London', 'Castle behind g6 and Bg7 first, then strike with c5.'],
-    ] },
-  },
+  { name: 'First games', steps: [
+    ['it-quiet', 'Italian, main line', 'The calm main road. Develop, castle, then prepare d4.'],
+    ['e5-ital', 'Italian, main line', 'The same opening as White’s first lesson, seen from the other side.'],
+    ['it-quiet~both', 'Italian, main line', 'Now find the moves of both sides. White prepares d4, and Black gets ready for it.'],
+    ['e5-scholar', 'Stop Scholar’s Mate', 'The quick mate on f7 is the first trick to know. Stop it and gain time.'],
+    ['it-knights', 'Two Knights', 'The Italian again, but Black brings the other knight out first. Now f7 can be attacked.'],
+    ['qd-main', 'Queen’s Gambit', 'One solid answer to 1.d4. Hold d5, castle, then free the bishop.'],
+    ['it-philidor', 'Philidor', 'Black protects e5 with a pawn. See how that gives White more space.'],
+  ] },
+  { name: 'An answer to everything', steps: [
+    ['it-knights~b', 'Two Knights', 'Attack e4 with the knight, and learn what to do when White goes for f7.'],
+    ['it-knights~both', 'Two Knights', 'White goes for f7, and Black gives a pawn to gain time.'],
+    ['sic-d5', 'Sicilian 2...d5', 'Against 1...c5 you prepare d4 with c3. Here Black hits the centre at once.'],
+    ['e5-scotch', 'Scotch', 'White opens the centre early. Put pressure on the knight that lands on d4.'],
+    ['sic-nf6', 'Sicilian 2...Nf6', 'The same c3 plan, but Black attacks e4 with the knight, so the pawn moves on.'],
+    ['qd-london', 'London', 'White’s bishop comes to f4. Hit the centre with c5 and meet that bishop with yours.'],
+    ['french', 'French', 'Black blocks with e6 and d5. Take space with e5 and learn to hold d4.'],
+    ['e5-ruy', 'Ruy Lopez', 'White presses the knight that protects e5. Learn when the threat is real.'],
+    ['caro-w', 'Caro-Kann Advance', 'The same space idea as in the French, but Black’s bishop gets out first.'],
+    ['qd-exch', 'Queen’s Gambit Exchange', 'White trades on d5 early. That opens the way for your light-squared bishop.'],
+    ['scandi', 'Scandinavian', 'Black’s queen comes out early. Gain time by attacking it.'],
+  ] },
+  { name: 'Sharp lines', steps: [
+    ['it-liver', 'Fried Liver', 'Punish one natural-looking mistake in the Two Knights.'],
+    ['e5-kg', 'King’s Gambit', 'White offers a pawn on move two. Take it, then give it back to develop.'],
+    ['it-traxler', 'Traxler', 'Black ignores the threat to f7 and counter-attacks. Learn the safe way to take.'],
+    ['e5-vienna', 'Vienna Gambit', 'White prepares f4 first. Answer in the centre with d5.'],
+    ['it-petrov', 'Petrov', 'Black attacks e4 instead of protecting e5. Learn how to answer the copy.'],
+    ['lon-qb6~b', 'London, b2 attack', 'A sharper answer to the London. Attack b2, the pawn its bishop left behind.'],
+    ['pirc', 'Pirc', 'Black lets you have the whole centre. Castle on the other side and attack.'],
+    ['qd-catalan', 'Catalan', 'White’s bishop goes to g2. Take on c4 and gain time with a6 and b5.'],
+  ] },
+  { name: 'The London and the Caro-Kann', steps: [
+    ['lon-main', 'London', 'One set-up that fits almost every reply to 1.d4.'],
+    ['ck-exch', 'Caro-Kann Exchange', 'The simplest line first. Equal pawns, and your bishop gets out to g4.'],
+    ['lon-bf5', 'London, copycat', 'Black copies your bishop move. See why the copy goes wrong.'],
+    ['ck-adv', 'Caro-Kann Advance', 'White takes space with e5. Bring the bishop out, then attack d4 with c5.'],
+    ['caro-w~both', 'Caro-Kann Advance', 'White takes space with e5, and Black attacks d4.'],
+    ['lon-qb6', 'London, b2 attack', 'Black goes for b2, the pawn your bishop left behind.'],
+    ['lon-qb6~both', 'London, b2 attack', 'Black goes for b2, and White has an answer ready.'],
+    ['ck-class', 'Caro-Kann Classical', 'Take on e4 and attack the knight with your bishop at once.'],
+    ['lon-kid', 'London v King’s Indian', 'Black castles behind g6 and Bg7. Keep a retreat ready for your bishop.'],
+    ['ck-two', 'Caro-Kann Two Knights', 'White holds back the d-pawn. Pin the knight and trade for it.'],
+    ['ck-panov', 'Caro-Kann Panov', 'White attacks d5 again. You get a target: the lone pawn on d4.'],
+  ] },
+  { name: 'The Queen’s Gambit family', steps: [
+    ['qd-main~w', 'Queen’s Gambit', 'You offer the c-pawn to pull Black away from the centre. Black declines.'],
+    ['qd-main~both', 'Queen’s Gambit', 'White presses d5, and Black holds it.'],
+    ['qg-exch', 'Queen’s Gambit Exchange', 'You trade on d5 early, which fixes the pawns and makes your plan clear.'],
+    ['qg-slav', 'Slav', 'Black supports d5 with the c-pawn, so the bishop on c8 stays free.'],
+    ['qg-slav~b', 'Slav', 'The c6 idea against 1.d4. Support d5 and keep the bishop free.'],
+    ['qg-slav~both', 'Slav', 'White presses d5, and Black supports it with c6.'],
+    ['qg-acc', 'Queen’s Gambit Accepted', 'Black takes the pawn. See why White gets it back.'],
+    ['qg-trap', 'Greedy ...b5', 'Black tries to keep the extra pawn. Learn how that loses material.'],
+    ['qg-acc~b', 'Queen’s Gambit Accepted', 'Take the c-pawn, and develop while White wins it back.'],
+    ['qg-acc~both', 'Queen’s Gambit Accepted', 'Black takes the pawn on c4, and White wins it back.'],
+    ['qd-catalan~w', 'Catalan', 'Put the bishop on g2, where it looks through the whole centre.'],
+    ['qd-catalan~both', 'Catalan', 'White’s bishop looks through the centre from g2, and Black takes on c4.'],
+    ['lon-kid~b', 'King’s Indian v London', 'Castle behind g6 and Bg7 first, then strike with c5.'],
+    ['lon-kid~both', 'London v King’s Indian', 'White’s London set-up against Black’s castle behind g6.'],
+  ] },
+  { name: 'More with 1...e5', steps: [
+    ['e5-scotch~w', 'Scotch', 'Open the centre on move three instead of preparing d4.'],
+    ['e5-scotch~both', 'Scotch', 'White opens the centre, and Black puts pressure on the knight on d4.'],
+    ['it-petrov~b', 'Petrov', 'Attack e4 instead of protecting e5. Learn when to stop copying.'],
+    ['it-petrov~both', 'Petrov', 'Both sides attack the other’s centre pawn. Order is everything here.'],
+    ['e5-vienna~w', 'Vienna Gambit', 'Bring out the b1 knight, then push f4.'],
+    ['e5-vienna~both', 'Vienna Gambit', 'White prepares f4, and Black hits the centre with d5.'],
+    ['it-philidor~b', 'Philidor', 'Protect e5 with a pawn. Solid, but with less space.'],
+    ['it-philidor~both', 'Philidor', 'White has more space, and Black stays solid.'],
+    ['e5-kg~w', 'King’s Gambit', 'Give a pawn on move two to open the f-file and win the centre.'],
+    ['e5-kg~both', 'King’s Gambit', 'White offers the f-pawn. Black takes it, then gives it back to develop.'],
+    ['e5-ruy~w', 'Ruy Lopez', 'Put pressure on the knight that protects e5. There is more to know than in the Italian.'],
+    ['e5-ruy~both', 'Ruy Lopez', 'White presses the knight on c6, and Black answers each threat in time.'],
+  ] },
+  { name: 'More against 1.e4', steps: [
+    ['scandi~b', 'Scandinavian', 'Challenge e4 on move one. The queen comes out early, so learn where it is safe.'],
+    ['scandi~both', 'Scandinavian', 'White gains time by attacking the queen, and Black finds it a safe square.'],
+    ['ck-exch~w', 'Caro-Kann Exchange', 'The simplest answer to the Caro-Kann. Trade on d5 and develop.'],
+    ['ck-exch~both', 'Caro-Kann Exchange', 'The pawns are equal. See where each side puts its pieces.'],
+    ['french~b', 'French', 'Block with e6 and d5, then attack the base of White’s pawn chain on d4.'],
+    ['french~both', 'French', 'White holds d4, and Black attacks it.'],
+    ['ck-class~w', 'Caro-Kann Classical', 'Develop the knight instead of pushing e5, and chase Black’s bishop.'],
+    ['ck-class~both', 'Caro-Kann Classical', 'White chases the bishop, and Black keeps it safe.'],
+    ['sic-d5~b', 'Sicilian 2...d5', 'White answers the Sicilian with c3. Hit the centre before it is ready.'],
+    ['sic-d5~both', 'Sicilian 2...d5', 'White prepares d4, and Black hits the centre first.'],
+    ['ck-panov~w', 'Caro-Kann Panov', 'Trade on d5, then attack it again with c4.'],
+    ['ck-panov~both', 'Caro-Kann Panov', 'White attacks d5, and Black aims at the lone pawn on d4.'],
+    ['sic-nf6~b', 'Sicilian 2...Nf6', 'The same start, but you attack e4 and invite the pawn forward.'],
+    ['sic-nf6~both', 'Sicilian 2...Nf6', 'Black attacks e4, and White’s pawn moves on to attack the knight.'],
+    ['ck-two~w', 'Caro-Kann Two Knights', 'Bring both knights out before the d-pawn. Here Black gives up a bishop for one.'],
+    ['ck-two~both', 'Caro-Kann Two Knights', 'Black pins the knight, then gives up a bishop for it.'],
+    ['pirc~b', 'Pirc', 'Give White the centre, then attack it.'],
+    ['pirc~both', 'Pirc', 'The kings castle on different sides, so both sides attack.'],
+  ] },
 ];
 
 const NAMES = Object.fromEntries(`
@@ -192,5 +201,8 @@ function turn(id, sans, i, san) {
   return played && needed && played !== needed ? { played, needed } : null;
 }
 
-const Course = { LEVELS, NAMES, TURNS, AIMS, turn };
+// The key for practising both sides of a line that has a lesson for each colour.
+const bothKey = key => (key.w && key.b ? key.w.split('~')[0] + '~both' : '');
+
+const Course = { bothKey, LEVELS, NAMES, TURNS, AIMS, turn };
 globalThis.Course = Course;
