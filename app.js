@@ -473,7 +473,7 @@
     }
     if (S.phase === 'advice') {
       const a = advice(S.at > 0);
-      return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'Your journey']] };
+      return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'My journey']] };
     }
     if (S.phase === 'intro') return { ...out, tail: record(l), acts: prog.get(l.id)?.told ? [['train', 'Skip to practice'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to practice']], sides, head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
     // A training run shows the record until the learner's first move.
@@ -506,9 +506,9 @@
       sum.beats = [sayOnly(`${sum.head}. ${cheer}`.trim()), sayOnly(`${S.result}.`)];
       const look = mode => (a.mode === mode ? 'main' : 'plain');
       const learn = (x, from, word) => (both(x) ? badge(from.side) : '') + word;
-      if (S.slips) return { ...sum, acts: [['learn', learn(l, lessonOf(l), 'Learn'), look('learn')], ['train', 'Practice', look('drill')], ['map', 'Your journey']] };
+      if (S.slips) return { ...sum, acts: [['learn', learn(l, lessonOf(l), 'Learn'), look('learn')], ['train', 'Practice', look('drill')], ['map', 'My journey']] };
       // After a clean run: this line again or the journey, then the line to continue to.
-      sum.again = [['learn', learn(l, lessonOf(l), 'Learn again'), 'plain'], ['train', 'Practice again', 'plain'], ['map', 'Your journey', 'plain']];
+      sum.again = [['learn', learn(l, lessonOf(l), 'Learn again'), 'plain'], ['train', 'Practice again', 'plain'], ['map', 'My journey', 'plain']];
       sum.acts = a.l === l ? [] : [['on-learn', learn(a.l, lessonFor(a.l), 'Learn'), look('learn')], ['on-drill', 'Practice', look('drill')]];
     } else Object.assign(sum, { head: 'Your plan from here', beats: fromText(l.plan) });
     // What to do next goes under the summary: its title, which line, and why.
@@ -517,7 +517,7 @@
       ...sum,
       tail: `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`,
       beats: [...sum.beats, sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))],
-      acts: sum.acts || [['next', a.go], ['map', 'Your journey']],
+      acts: sum.acts || [['next', a.go], ['map', 'My journey']],
     };
   }
 
@@ -630,7 +630,7 @@
 
   const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4M10.500 9.300v5.400L15 12z"/></svg></button>';
   const FORK = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14C12 9 6 10 6 4M12 14c0-5 6-4 6-10M3.500 6.500L6 4l2.500 2.500M15.500 6.500L18 4l2.500 2.500"/></svg>';
-  const MAP = $('tomap').querySelector('svg').outerHTML; // every Your journey button carries the menu's map icon
+  const MAP = $('tomap').querySelector('svg').outerHTML; // every My journey button carries the menu's map icon
   // Whose moves a lesson plays: a white pawn, a black pawn, or half of each. Used wherever a lesson is named by its side.
   const LINKS = ['w', 'b', 'wb'];
   const half = (c, x) => `<svg x="${x}" width="12" height="24" viewBox="${x} 0 12 24"><rect width="24" height="24" fill="${c === 'w' ? '#6d3a7c' : '#fff'}"/><use href="${ref(c === 'w' ? 'P' : 'p')}" x="1" y="1" width="22" height="22"/></svg>`;
@@ -855,7 +855,7 @@
   // The menu button sits left of the title where the title bar shows, else above the board.
   const roomy = matchMedia('(min-width:641px) and (min-height:481px)');
   const placeMenu = () => (onHome() ? $('hometop') : roomy.matches ? $('top') : $('bar')).prepend($('more'));
-  // The way back to Your journey ends the same bar.
+  // The way back to My journey ends the same bar.
   const placeBack = () => (roomy.matches ? $('top') : $('bar')).append($('home-back'));
   roomy.addEventListener('change', () => { placeMenu(); placeBack(); });
   placeMenu();
@@ -863,8 +863,8 @@
   $('home-back').onclick = () => goHome();
 
   // ---------- screens ----------
-  // The app opens on Your journey. A lesson takes the screen; going back, or the browser's back button,
-  // returns to it, scrolled to the lesson suggested next.
+  // The app opens on My journey. A lesson takes the screen; going back, or the browser's back button,
+  // returns to the top of it, where the Next card is.
   function onHome() { return !$('home').hidden; }
   function showHome() {
     clearTimeout(timer);
@@ -874,11 +874,7 @@
     $('tomap').hidden = true;
     placeMenu();
     drawMap();
-    toNext();
-  }
-  function toNext() {
-    const now = $('levels').querySelector('li.now');
-    if (now) now.scrollIntoView({ block: 'center' }); else scrollTo(0, 0);
+    scrollTo(0, 0);
   }
   function showLesson() {
     if (!onHome()) return;
@@ -979,9 +975,9 @@
     drawList();
     drawTop();
     drawVoice();
-    // The app places the page itself, once the fonts have set the final layout.
+    // My journey always opens at its top; the browser must not put an old scroll position back.
     history.scrollRestoration = 'manual';
-    if (onHome()) { showHome(); document.fonts?.ready.then(() => { if (onHome() && scrollY < 2) toNext(); }); }
+    if (onHome()) showHome();
   };
   hot?.ready ? hot.ready(boot) : boot(hot?.data);
 
