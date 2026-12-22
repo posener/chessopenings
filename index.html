@@ -105,7 +105,7 @@ button,select{cursor:pointer}
 .saying .s:not(.on){opacity:.42}
 .mk{cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;color:#3f1749}
 .mk.attack,.mk.xray,.mk.weak{color:var(--attack)}.mk.guard{color:var(--guard)}.mk.move{color:var(--move)}
-.missed button{border:0;background:none;color:var(--move);font:inherit;font-weight:700;padding:5px 3px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;border-radius:4px;cursor:pointer}.missed button[aria-pressed=true]{background:var(--move);color:#fff;text-decoration:none}
+.missed button{border:0;background:none;color:var(--move);font:inherit;font-weight:700;padding:5px 3px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;border-radius:4px;cursor:pointer}ul.missed{list-style:none;margin:-4px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,max-content);gap:0 14px}ul.missed li{display:contents}ul.missed li>*{align-self:center}ul.missed button{justify-self:start;margin-left:-3px}.missed button[aria-pressed=true]{background:var(--move);color:#fff;text-decoration:none}
 .mk.on{color:#fff;text-decoration:none;border-radius:3px;background:#3f1749;box-shadow:0 0 0 3px #3f1749}
 .mk.on.attack,.mk.on.xray,.mk.on.weak{background:var(--attack);box-shadow:0 0 0 3px var(--attack)}.mk.on.guard{background:var(--guard);box-shadow:0 0 0 3px var(--guard)}.mk.on.move{background:var(--move);box-shadow:0 0 0 3px var(--move)}
 #coach .acts{display:flex;flex-wrap:wrap;gap:8px;padding-top:4px}

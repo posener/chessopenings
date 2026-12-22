@@ -103,8 +103,9 @@
   const version = (l, side) => { const all = [...LINES.values()].filter(x => x.side === side); return all.find(x => x.base === l.base) || all.find(x => label(x) === label(l)); };
 
   // ---------- saved progress ----------
-  // prog: id -> {box, due, last, runs, clean, log, seen, told, won, bad, miss:{ply:count}}. Box 0 is learned but never recalled;
+  // prog: id -> {box, due, last, runs, clean, log, seen, told, won, bad, miss:{ply:count}, fails:{ply:[count, time]}}. Box 0 is learned but never recalled;
   // told: heard with reasons; won: trained without a miss at least once; bad: misses in the last run.
+  // miss: what still needs work, clean runs bring it down; fails: every mistake ever made there, and when the last one was.
   let prog = new Map();
   const local = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('openings.' + k)); localStorage.setItem('openings.' + k, JSON.stringify(v)); } catch { return null; } };
   prog = new Map(Object.entries(local('progress') || {}));
@@ -115,6 +116,9 @@
   // Mistakes in each practice run, oldest first. A record from before this was kept knows only its totals and its
   // last run, so it gives the whole history when every run was clean, else just the last one.
   const runsOf = p => p?.log || (!p?.runs ? [] : p.clean === p.runs ? Array(Math.min(p.runs, 20)).fill(0) : [p.bad || 0]);
+  // Every mistake made in a line. A record from before these were kept knows only what still needs work, and the
+  // time only if there was a single run: 0 means unknown.
+  const failsOf = p => ({ ...Object.fromEntries(Object.entries(p?.miss || {}).map(([i, n]) => [i, [n, p.runs === 1 && p.played || 0]])), ...p?.fails });
   const isDue = id => { const p = prog.get(id); return !!p?.seen && p.due < dayStart(1); };
 
   // ---------- signing in and syncing ----------
@@ -218,7 +222,7 @@
   // phase: advice (what to do next), intro (the idea), ask (your problem to solve), why (your move explained),
   // opp (their move explained), wait, end (the plan from here).
   // at: moves played so far. view: the position on show while looking back, -1 for the live one.
-  // peek: on the end screen, the missed move whose position is on show, -1 for none.
+  // peek: the missed move whose position is on show, -1 for none. Only on the end screen and with the record at the start.
   const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, peek: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, lights: 0, result: '' };
   const prefs = { voice: true, speed: 1, ...local('prefs') };
   let timer = 0, beats = [], beat = -1, only = null, canLive = false;
@@ -261,7 +265,7 @@
   // The main button, and what the voice does by itself when a part is finished.
   function next() {
     clearTimeout(timer);
-    if (!live() || S.peek >= 0) return look(shown() + 1);
+    if (!live() || S.peek >= 0) return look(S.peek >= 0 && S.phase !== 'end' ? Infinity : shown() + 1);
     if (S.phase === 'intro') return begin();
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
@@ -362,17 +366,17 @@
       if (!was) put('prog', S.id, { box: 0, due: dayStart(), runs: 0, miss: {}, seen: true, told: true, played: Date.now() });
       else if (!p.told) put('prog', S.id, { ...p, told: true, played: Date.now() });
     } else {
-      const miss = { ...p?.miss };
+      const miss = { ...p?.miss }, fails = failsOf(p);
       let to = box, due = p?.due;
       if (!S.slips) {
         for (const k in miss) if (--miss[k] < 1) delete miss[k];
         if (!was || isDue(S.id)) { to = Math.min(6, box + 1); due = dayStart(DAYS[to]); }
       } else {
-        S.missed.forEach(i => { miss[i] = (miss[i] || 0) + 1; });
+        S.missed.forEach(i => { miss[i] = (miss[i] || 0) + 1; fails[i] = [(fails[i]?.[0] || 0) + 1, Date.now()]; });
         to = Math.max(1, S.slips > 1 ? box - 2 : box - 1);
         due = dayStart(DAYS[to]);
       }
-      put('prog', S.id, { box: to, due, runs: (p?.runs || 0) + 1, clean: cleanRuns(p) + (S.slips ? 0 : 1), miss, seen: true, told: !!p?.told, bad: S.slips, log: [...runsOf(p), S.slips].slice(-20), won: !S.slips || !!p?.won, played: Date.now() });
+      put('prog', S.id, { box: to, due, runs: (p?.runs || 0) + 1, clean: cleanRuns(p) + (S.slips ? 0 : 1), miss, fails, seen: true, told: !!p?.told, bad: S.slips, log: [...runsOf(p), S.slips].slice(-20), won: !S.slips || !!p?.won, played: Date.now() });
       if (!S.slips) creditShared();
       const d = Math.round((due - dayStart()) / 864e5);
       S.result = `Back ${when(d)}`;
@@ -392,7 +396,7 @@
       if (o.id === l.id || !q?.miss) continue;
       const miss = { ...q.miss };
       for (const i in miss) if (found.has(o.steps[i]?.k) && --miss[i] < 1) delete miss[i];
-      if (JSON.stringify(miss) !== JSON.stringify(q.miss)) put('prog', o.id, { ...q, miss, played: q.played || q.last });
+      if (JSON.stringify(miss) !== JSON.stringify(q.miss)) put('prog', o.id, { ...q, miss, fails: failsOf(q), played: q.played || q.last });
     }
   }
   const dueIds = () => [...LINES.keys()].filter(isDue);
@@ -407,19 +411,23 @@
   const lessonFor = l => lessonOf(l, Object.keys(prog.get(l.id)?.miss || {}));
   const ago = d => d < 2 || d >= 400 ? 'You have not played it for a while.' : `You last played it ${d < 7 ? 'a few days' : d < 14 ? 'about a week' : d < 30 ? 'a few weeks' : d < 60 ? 'about a month' : 'months'} ago.`;
   const when = d => d < 1 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
+  // A missed move that opens its position on the board.
+  const missLink = (l, i) => `<button data-miss="${i}" aria-pressed="${S.peek === i}" title="See it on the board">${esc(number(i) + l.steps[i].san)}</button>`;
   // The learner's record on a line, shown before it starts.
   function record(l) {
     const p = prog.get(l.id);
     if (!p?.seen) return '<p class="rec">You have not played this line yet.</p>';
-    const day = new Date(p.played || p.last || Date.now()); day.setHours(0, 0, 0, 0);
-    const ago = Math.round((dayStart() - day) / 864e5), due = Math.round((p.due - dayStart()) / 864e5), runs = p.runs || 0, log = runsOf(p).slice(-10);
-    const missed = Object.entries(p.miss || {}).filter(([i]) => l.steps[i]).sort((a, b) => b[1] - a[1]).slice(0, 3)
-      .map(([i, n]) => `${number(+i)}${l.steps[i].san}${n > 1 ? ` (${n} times)` : ''}`);
+    const since = t => Math.max(0, Math.round((dayStart() - new Date(t).setHours(0, 0, 0, 0)) / 864e5)), said = d => (d < 1 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`);
+    const due = Math.round((p.due - dayStart()) / 864e5), runs = p.runs || 0, log = runsOf(p).slice(-10);
+    // The latest day first, then the most often. Each move opens its position.
+    const missed = Object.entries(failsOf(p)).filter(([i]) => l.steps[i]).map(([i, [n, t]]) => ({ i: +i, n, d: t ? since(t) : Infinity }))
+      .sort((a, b) => (a.d === b.d ? 0 : a.d - b.d) || b.n - a.n || a.i - b.i)
+      .map(({ i, n, d }) => `<li>${missLink(l, i)}<span>${n === 1 ? 'Once' : `${n} times`}</span><span>${d === Infinity ? 'Earlier' : said(d)}</span></li>`);
     const rows = [
       ['Practiced', runs ? { html: `<span class="runlog">${runs > log.length ? '<i aria-label="Earlier runs">…</i>' : ''}${log.map(n => (n ? `<b class="no" role="img" aria-label="${n} ${n === 1 ? 'mistake' : 'mistakes'}">${n}</b>` : '<b class="yes" role="img" aria-label="No mistakes">✓</b>')).join('')}</span>` } : 'Not yet. You have heard the reasons.'],
-      ['Last played', ago < 1 ? 'Today' : ago === 1 ? 'Yesterday' : `${ago} days ago`],
-      missed.length && ['Moves you miss', missed.join(', ')],
+      ['Last played', said(since(p.played || p.last || Date.now()))],
       runs && ['Next review', due < 1 ? 'Due now' : when(due)[0].toUpperCase() + when(due).slice(1)],
+      missed.length && ['Mistakes', { html: `<ul class="missed">${missed.join('')}</ul>` }],
     ].filter(Boolean);
     return `<dl class="rec">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v.html || esc(v)}</dd>`).join('')}</dl>`;
   }
@@ -569,7 +577,7 @@
 
   function drawBoard(moved) {
     const n = shown(), s = stateAt(n), last = n ? line().steps[n - 1].m : null, x = live() ? step() : null;
-    const myTurn = live() && mine() && S.phase !== 'why', focus = document.activeElement?.dataset?.i;
+    const myTurn = live() && S.peek < 0 && mine() && S.phase !== 'why', focus = document.activeElement?.dataset?.i;
     const targets = S.sel >= 0 ? R.legal(s).filter(m => m.from === S.sel) : [];
     let html = '';
     for (let k = 0; k < 64; k++) {
@@ -644,11 +652,13 @@
     beats = short ? t.beats.slice(0, -1) : t.beats;
     const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true);
-    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.missed ? `<p class="missed">You missed ${t.missed.map(i => `<button data-miss="${i}" aria-pressed="${S.peek === i}" title="See it on the board">${esc(number(i) + line().steps[i].san)}</button>`).join(', ')}.</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
+    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.missed ? `<p class="missed">You missed ${t.missed.map(i => missLink(line(), i)).join(', ')}.</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').scrollTop = 0;
     // Keep the words on the screen: a little smaller before they have to scroll.
     $('coach').style.fontSize = '';
     for (let px = 16; px >= 14 && $('coach').scrollHeight > $('coach').clientHeight + 1; px--) $('coach').style.fontSize = px + 'px';
+    // A long list of mistakes scrolls anyway, so it stays easy to read.
+    if ($('coach').querySelector('ul.missed') && $('coach').scrollHeight > $('coach').clientHeight + 1) $('coach').style.fontSize = '16px';
     // Still too long: leave out the other roads, the least important part.
     if (!short && beats.at(-1)?.road && beats.at(-1).marks.length && $('coach').scrollHeight > $('coach').clientHeight + 1) return drawCoach(true);
     const b = t.msg ? $('coach').querySelector('.bad') : null;
@@ -675,7 +685,7 @@
     $('hintn').textContent = asking && S.hints ? `${S.hints}/${total}` : '';
     { const t = !asking ? 'Hint' : S.hints < total ? `Hint ${S.hints + 1} of ${total}` : 'Hear the hints again'; $('hint').title = t; $('hint').setAttribute('aria-label', t); }
     // The same game, from the same side, at the move on show.
-    const played = l.steps.slice(0, S.at).map(x => x.san.replace(/[+#]/g, '')).join('_');
+    const played = l.steps.slice(0, Math.max(S.at, n)).map(x => x.san.replace(/[+#]/g, '')).join('_');
     $('lichess').href = `https://lichess.org/analysis${played ? '/pgn/' + played : ''}?color=${flipped() ? 'black' : 'white'}${played ? '#' + n : ''}`;
   }
   function drawTop() {
@@ -828,7 +838,7 @@
   // last move only while it explains that move; otherwise that move gets a step of its own.
   const top = () => (S.at && !['why', 'opp'].includes(S.phase) ? S.at + 1 : S.at);
   const look = n => { clearTimeout(timer); S.sel = -1; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
-  $('prev').onclick = () => look((live() && S.peek < 0 ? top() : shown()) - 1);
+  $('prev').onclick = () => look(S.peek >= 0 && S.phase !== 'end' ? Infinity : (live() && S.peek < 0 ? top() : shown()) - 1);
   $('main').onclick = next;
   $('hint').onclick = hint;
   $('voice').onclick = () => { if (!Voice.ready) return; Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); drawVoice(); if (!Voice.on) { Voice.stop(); beat = -1; drawBeat(); } };
@@ -845,13 +855,18 @@
   $('coach').onclick = e => {
     const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
     if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
-    // A missed move: its position and an arrow for the move. Again: back to the end of the line.
+    // A missed move: its position and an arrow for the move. Again: back to where the lesson is.
     const miss = e.target.closest('[data-miss]')?.dataset.miss;
     if (miss) {
+      const c = $('coach'), top = c.scrollTop;
+      clearTimeout(timer);
       Voice.stop();
       beat = -1;
+      S.sel = -1;
       S.peek = S.peek === +miss ? -1 : +miss;
+      if (S.peek < 0 && S.phase === 'wait') return theirs();
       draw();
+      c.scrollTop = top;
       return $('coach').querySelector(`[data-miss="${miss}"]`).focus({ preventScroll: true });
     }
     if (a === 'say') { clearTimeout(timer); only = null; narrate(true, true); }
