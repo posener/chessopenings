@@ -218,13 +218,14 @@
   // phase: advice (what to do next), intro (the idea), ask (your problem to solve), why (your move explained),
   // opp (their move explained), wait, end (the plan from here).
   // at: moves played so far. view: the position on show while looking back, -1 for the live one.
-  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, lights: 0, result: '' };
+  // peek: on the end screen, the missed move whose position is on show, -1 for none.
+  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, peek: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, lights: 0, result: '' };
   const prefs = { voice: true, speed: 1, ...local('prefs') };
   let timer = 0, beats = [], beat = -1, only = null, canLive = false;
   const line = () => LINES.get(S.id);
   const step = () => line().steps[S.at];
   const live = () => S.view < 0;
-  const shown = () => (live() ? S.at : S.view);
+  const shown = () => (S.peek >= 0 ? S.peek : live() ? S.at : S.view);
   const stateAt = n => (n ? line().steps[n - 1].after : line().steps[0].before);
   const mine = () => owns(line(), step()) && !['end', 'advice'].includes(S.phase);
 
@@ -260,7 +261,7 @@
   // The main button, and what the voice does by itself when a part is finished.
   function next() {
     clearTimeout(timer);
-    if (!live()) return look(S.view + 1);
+    if (!live() || S.peek >= 0) return look(shown() + 1);
     if (S.phase === 'intro') return begin();
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
@@ -294,11 +295,11 @@
       // A move that only the other colour's lessons know is a mistake to learn from, so it still counts as a miss.
       if (!twin) slip();
       // What is said comes from a few fixed sentences, so it can be recorded one day; the screen names the move.
-      const bulb = S.hints < hints().length ? ' The light bulb gives a hint.' : '', no = pick(NOPE);
+      const help = S.hints < hints().length ? ' Tap Hint for help.' : '', no = pick(NOPE);
       const turn = same.length ? Course.turn(both(line()) ? version(line(), x.by).id : S.id, line().steps.map(v => v.san), S.at, san) : null;
-      S.msg = turn ? { text: `${words}? You are playing the ${turn.played}, but here you need the ${turn.needed}.${bulb}` }
+      S.msg = turn ? { text: `${words}? You are playing the ${turn.played}, but here you need the ${turn.needed}.${help}` }
         : twin ? { text: `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.`, say: pick(TWIN) }
-        : { text: `${words}? ${no}${bulb}`, say: `${no}${bulb}` };
+        : { text: `${words}? ${no}${help}`, say: `${no}${help}` };
     } else if (twin) S.msg = { text: `${words} is a good move too. It belongs to another lesson: ${twin.name}. Look for a different one here.`, say: pick(TWIN) };
     else S.msg = loss || ((say => ({ text: `${words}: ${say[0].toLowerCase() + say.slice(1)}`, say }))(pick(MEH)));
     show();
@@ -329,7 +330,7 @@
     if (!S.missed.includes(S.at)) { S.slips++; S.missed.push(S.at); }
     S.tries++;
   }
-  // The light bulb gives one more hint each time: what their last move did, what the position asks for,
+  // The hint button gives one more hint each time: what their last move did, what the position asks for,
   // which piece to move, and where. The last two give the move away, so they count as a miss.
   function hints() {
     const l = line(), x = step(), last = l.steps[S.at - 1], n = noteOf(x), out = [];
@@ -499,14 +500,14 @@
     const a = advice(true), sum = { ...out };
     if (S.mode === 'drill') {
       const cheers = S.slips === 1 ? CLOSE : MORE, cheer = S.slips ? cheers[(prog.get(l.id)?.runs || 0) % cheers.length] : ''; // a clean run needs no more than its title
-      const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
+      const lights = S.lights ? `You used ${S.lights === 1 ? 'a hint on 1 move' : `hints on ${S.lights} moves`}.` : '';
       sum.head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
       sum.sub = S.result;
-      sum.was = [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' ');
+      sum.was = [cheer, lights].filter(Boolean).join(' ');
       sum.beats = [sayOnly(`${sum.head}. ${cheer}`.trim()), sayOnly(`${S.result}.`)];
       const look = mode => (a.mode === mode ? 'main' : 'plain');
       const learn = (x, from, word) => (both(x) ? badge(from.side) : '') + word;
-      if (S.slips) return { ...sum, acts: [['learn', learn(l, lessonOf(l), 'Learn'), look('learn')], ['train', 'Practice', look('drill')], ['map', 'My journey']] };
+      if (S.slips) return { ...sum, missed: S.missed, acts: [['learn', learn(l, lessonOf(l), 'Learn'), look('learn')], ['train', 'Practice', look('drill')], ['map', 'My journey']] };
       // After a clean run: this line again or the journey, then the line to continue to.
       sum.again = [['learn', learn(l, lessonOf(l), 'Learn again'), 'plain'], ['train', 'Practice again', 'plain'], ['map', 'My journey', 'plain']];
       sum.acts = a.l === l ? [] : [['on-learn', learn(a.l, lessonFor(a.l), 'Learn'), look('learn')], ['on-drill', 'Practice', look('drill')]];
@@ -524,6 +525,7 @@
   function show(moved) {
     only = null;
     beat = -1;
+    S.peek = -1;
     draw(moved);
     narrate();
   }
@@ -611,6 +613,7 @@
   }
   // Draws what is being said, or everything in the text when nobody is speaking.
   function drawBeat() {
+    if (S.peek >= 0) return void ($('marks').innerHTML = playArrow(line().steps[S.peek].m));
     const t = S.msg && live() && S.phase === 'ask' && (S.msg.marks || S.mode !== 'drill') ? S.msg.marks || [] : null;
     const list = only || t || (beat >= 0 ? beats[beat]?.marks || [] : beats.flatMap(b => b.marks)), seen = new Set();
     const x = live() && S.phase === 'ask' && mine() ? step() : null, arrow = x && (S.mode === 'learn' || S.show > 1) && !only;
@@ -641,7 +644,7 @@
     beats = short ? t.beats.slice(0, -1) : t.beats;
     const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true);
-    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
+    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.missed ? `<p class="missed">You missed ${t.missed.map(i => `<button data-miss="${i}" aria-pressed="${S.peek === i}" title="See it on the board">${esc(number(i) + line().steps[i].san)}</button>`).join(', ')}.</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').scrollTop = 0;
     // Keep the words on the screen: a little smaller before they have to scroll.
     $('coach').style.fontSize = '';
@@ -664,7 +667,7 @@
     $('moves').innerHTML = l.steps.slice(0, S.at).map((x, i) => `${road(l, i + 1)?.at === i ? `<em>${esc(road(l, i + 1).name)}</em>` : ''}<span>${i % 2 ? '' : `<b>${(i >> 1) + 1}.</b>`}<button data-ply="${i + 1}" aria-current="${n === i + 1}">${esc(x.san)}</button></span>`).join('');
     $('prev').disabled = n === 0;
     $('main').disabled = live() && S.phase === 'ask' && S.mode === 'drill';
-    // The light bulb is for training only.
+    // Hints are for practice only.
     const asking = live() && S.phase === 'ask' && mine(), total = asking ? hints().length : 0;
     $('hint').hidden = S.mode !== 'drill';
     $('hint').disabled = !asking;
@@ -774,7 +777,7 @@
   }
   const squareAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq');
   function tap(i) {
-    if (!live()) return look(Infinity);
+    if (!live() || S.peek >= 0) return look(Infinity);
     if (['intro', 'why', 'advice'].includes(S.phase) && !mine()) return next();
     const s = stateAt(S.at), p = s.board[i];
     if (!mine()) return;
@@ -825,7 +828,7 @@
   // last move only while it explains that move; otherwise that move gets a step of its own.
   const top = () => (S.at && !['why', 'opp'].includes(S.phase) ? S.at + 1 : S.at);
   const look = n => { clearTimeout(timer); S.sel = -1; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
-  $('prev').onclick = () => look((live() ? top() : S.view) - 1);
+  $('prev').onclick = () => look((live() && S.peek < 0 ? top() : shown()) - 1);
   $('main').onclick = next;
   $('hint').onclick = hint;
   $('voice').onclick = () => { if (!Voice.ready) return; Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); drawVoice(); if (!Voice.on) { Voice.stop(); beat = -1; drawBeat(); } };
@@ -842,6 +845,15 @@
   $('coach').onclick = e => {
     const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
     if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
+    // A missed move: its position and an arrow for the move. Again: back to the end of the line.
+    const miss = e.target.closest('[data-miss]')?.dataset.miss;
+    if (miss) {
+      Voice.stop();
+      beat = -1;
+      S.peek = S.peek === +miss ? -1 : +miss;
+      draw();
+      return $('coach').querySelector(`[data-miss="${miss}"]`).focus({ preventScroll: true });
+    }
     if (a === 'say') { clearTimeout(timer); only = null; narrate(true, true); }
     if (a === 'next') next();
     if (a?.startsWith('on-')) goOn(a.slice(3));

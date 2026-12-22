@@ -32,7 +32,7 @@ for (const o of OPENINGS) for (const l of o.lines) {
       const n = L.split(t.slice(1, -1));
       if (!n.ask) say('no problem text', id, prev.san);
       test(id, prev.san + ' before', n.ask || '', prev.s); test(id, prev.san + ' after', n.why, s);
-      // The problem text is the light bulb in Train mode: it must not give the move away.
+      // The problem text is a hint in practice: it must not give the move away.
       const named = prev.san.replace(/[+#x]/g, ''), said = L.read(n.ask || '').map(L.plain).join(' ');
       if (new RegExp('\\b' + named + '\\b').test(said) || (/^O-O/.test(prev.san) && /castl/i.test(said))) say('problem names the move', id, prev.san, '|', n.ask);
       const shown = L.read(n.ask || '').flat().flatMap(p => p.marks || []).find(k => (k.kind === 'move' || k.kind === 'other') && k.path[0] === prev.m.from && k.path.at(-1) === prev.m.to);

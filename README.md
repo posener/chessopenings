@@ -5,7 +5,7 @@ Learn chess openings by understanding them, not by memorising them.
 **Open it:** https://posener.github.io/chessopenings/
 
 - **Learn** gives the problem in each position, the move that solves it, and the reason. Everything is drawn on the board and can be read aloud.
-- **Practice** explains nothing: you find the moves. Every lesson can skip straight to practice. Stuck? The light bulb gives one hint at a time: the opponent's last move, what the position asks for, which piece to move, and where.
+- **Practice** explains nothing: you find the moves. Every lesson can skip straight to practice. Stuck? The hint button gives one hint at a time: the opponent's last move, what the position asks for, which piece to move, and where.
 - 33 opening lines, as White, as Black, or both: 81 lessons on one path of seven levels. In practice of both sides you find every move in the game. The trainer suggests what to learn next and when to go back to a line.
 - Lines you practice without a mistake come back after 1, 3, 7, 16, 35 and 90 days.
 - Every position opens on Lichess for analysis.
