@@ -696,11 +696,12 @@
     return `<ol style="--cols:${cols}">${steps.map(([id, text], k) => {
         const p = prog.get(id), l = LINES.get(id), row = Math.floor(k / cols), at = k % cols, end = k === steps.length - 1, runs = cleanRuns(p);
         const state = a.l.id === id && !a.rest ? 'now' : p?.seen && isDue(id) ? 'due' : p?.won ? 'done' : p?.seen ? 'seen' : 'new';
-        const note = { now: a.back ? 'Go back here' : 'Next', due: 'Go back here', done: '', seen: 'Almost there', new: '' }[state];
+        const again = state === 'due' || (state === 'now' && a.back); // the round arrow says it; the words are only for screen readers
+        const note = again ? '' : { now: 'Next', seen: 'Almost there' }[state] || '';
         const turn = end ? '' : at === cols - 1 ? ' down' : row % 2 ? ' left' : ' right';
         const said = runs ? `Practiced ${runs === 1 ? 'once' : runs + ' times'} without a mistake` : 'Not practiced without a mistake yet';
-        const tile = state === 'due' ? LOOP : state === 'done' ? `${runs}×` : k + 1;
-        return `<li class="${state}${turn}${p?.won ? ' past' : ''}" style="grid-row:${row + 1};grid-column:${row % 2 ? cols - at : at + 1}"><button data-id="${esc(id)}" aria-label="${esc(text)}, ${role(l)}. ${note ? note + '. ' : ''}${said}."><span class="tile">${tile}${runs && state !== 'done' ? `<i class="runs">${runs}×</i>` : ''}${badge(l.side)}</span><b>${esc(text)}</b>${note ? `<small>${note}</small>` : ''}</button></li>`;
+        const tile = again ? LOOP : state === 'done' ? `${runs}×` : k + 1;
+        return `<li class="${state}${turn}${p?.won ? ' past' : ''}" style="grid-row:${row + 1};grid-column:${row % 2 ? cols - at : at + 1}"><button data-id="${esc(id)}" aria-label="${esc(text)}, ${role(l)}. ${again ? 'Go back here. ' : note ? note + '. ' : ''}${said}."><span class="tile">${tile}${runs && state !== 'done' ? `<i class="runs">${runs}×</i>` : ''}${badge(l.side)}</span><b>${esc(text)}</b>${note ? `<small>${note}</small>` : ''}</button></li>`;
       }).join('')}</ol>`;
   }
   function drawVoice(sound) {
