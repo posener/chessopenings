@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Chess opening trainer",
   "short_name": "Openings",
-  "description": "Learn chess openings by their reasons, then train them.",
+  "description": "Learn chess openings by their reasons, then practice them.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
