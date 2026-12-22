@@ -265,7 +265,13 @@
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
     if (S.phase === 'ask') return S.mode === 'learn' ? played() : null;
-    follow(advice(S.at > 0));
+    goOn();
+  }
+  // From an end screen to the line it suggests, in the suggested mode or the one asked for.
+  // A lesson heard before starts at once: its first screen would only ask the same question again.
+  function goOn(mode) {
+    const a = advice(S.at > 0), l = mode === 'learn' ? lessonFor(a.l) : a.l, m = mode || a.mode;
+    follow({ l, mode: m, now: a.now || (S.at > 0 && m === 'learn' && !!prog.get(l.id)?.told) });
   }
   function played(quick) {
     const skip = S.mode === 'drill' || (known.has(line().side + step().k) && !prog.get(S.id)?.told);
@@ -305,7 +311,6 @@
   const MEH = ['That move is possible, but it does not solve the problem.', 'Playable, but it leaves the problem where it is.', 'That move does not deal with the problem. Look again.'];
   const LOSS = ['That move loses material. It can simply be taken.', 'Careful: that piece can just be taken.', 'That gives material away for nothing.'];
   const YES = ['Yes.', 'Right.', 'Correct.', 'Good.'];
-  const CLEAN = ['No mistakes.', 'Every move right.', 'A clean run.'];
   const CLOSE = ['Nearly perfect.', 'Almost a clean run.', 'Just one mistake.'];
   const MORE = ['Go over the missed moves once more.', 'Each run makes the next one easier.', 'The missed moves are the ones to learn.'];
   // If the moved piece can simply be won, say by what.
@@ -396,7 +401,9 @@
   // The next new lesson: the first one on the path that you have not met.
   const nextNew = () => LINES.get(Course.LEVELS.flatMap(v => v.steps).find(([id]) => !prog.get(id)?.seen)?.[0]);
   // Where to hear the reasons again: for practice of both sides, the colour that missed more.
-  const lessonOf = l => (both(l) ? version(l, S.missed.filter(i => l.steps[i].by === 'b').length * 2 > S.missed.length ? 'b' : 'w') : l);
+  const lessonOf = (l, missed = S.missed) => (both(l) ? version(l, missed.filter(i => l.steps[i]?.by === 'b').length * 2 > missed.length ? 'b' : 'w') : l);
+  // The lesson behind the Learn button of a line that has not been started: its past mistakes choose the colour.
+  const lessonFor = l => lessonOf(l, Object.keys(prog.get(l.id)?.miss || {}));
   const ago = d => d < 2 || d >= 400 ? 'You have not played it for a while.' : `You last played it ${d < 7 ? 'a few days' : d < 14 ? 'about a week' : d < 30 ? 'a few weeks' : d < 60 ? 'about a month' : 'months'} ago.`;
   const when = d => d < 1 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
   // The learner's record on a line, shown before it starts.
@@ -425,7 +432,7 @@
     const back = dueIds().map(id => LINES.get(id)).filter(x => !done || x.id !== l.id)
       .sort((a, b) => weak(b, found) - weak(a, found) || prog.get(a.id).box - prog.get(b.id).box || prog.get(a.id).due - prog.get(b.id).due)[0];
     if (back) {
-      const p = prog.get(back.id), m = often(back, found), days = Math.round((Date.now() - (p.played || p.last || 0)) / 864e5), title = `Go back to: ${label(back)}`;
+      const p = prog.get(back.id), m = often(back, found), days = Math.round((Date.now() - (p.played || p.last || 0)) / 864e5), title = `${done ? 'Continue to' : 'Go back to'}: ${label(back)}`;
       if (both(back) && weak(back, found)) return { l: back, mode: 'drill', back: true, title, why: `${m ? `You keep missing ${number(+m[0])}${back.steps[m[0]].san} there` : `You missed ${p.bad} moves there last time`}. Try it once more.`, go: 'Practice' };
       if (!both(back) && !p.told && !p.won) return { l: back, mode: 'learn', back: true, title, why: `You met this line without its reasons. Hear why each move is played.`, go: 'Learn it' };
       if (weak(back, found)) return { l: back, mode: 'learn', back: true, title, why: m ? `In that line you keep missing ${number(+m[0])}${back.steps[m[0]].san}. Hear the reason again, then try it.` : `You missed ${p.bad} moves in that line last time. Hear the reasons again, then try it.`, go: 'Learn it' };
@@ -491,14 +498,18 @@
     }
     const a = advice(true), sum = { ...out };
     if (S.mode === 'drill') {
-      const cheers = !S.slips ? CLEAN : S.slips === 1 ? CLOSE : MORE, cheer = cheers[(prog.get(l.id)?.runs || 0) % cheers.length];
+      const cheers = S.slips === 1 ? CLOSE : MORE, cheer = S.slips ? cheers[(prog.get(l.id)?.runs || 0) % cheers.length] : ''; // a clean run needs no more than its title
       const lights = S.lights ? `You used the light bulb on ${S.lights} ${S.lights === 1 ? 'move' : 'moves'}.` : '';
       sum.head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} to look at again` : 'You found every move';
       sum.sub = S.result;
       sum.was = [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' ');
-      sum.beats = [sayOnly(`${sum.head}. ${cheer}`), sayOnly(`${S.result}.`)];
+      sum.beats = [sayOnly(`${sum.head}. ${cheer}`.trim()), sayOnly(`${S.result}.`)];
       const look = mode => (a.mode === mode ? 'main' : 'plain');
-      if (S.slips) return { ...sum, acts: [['learn', both(l) ? badge(lessonOf(l).side) + 'Learn' : 'Learn', look('learn')], ['train', 'Practice', look('drill')], ['map', 'Your journey']] };
+      const learn = (x, from, word) => (both(x) ? badge(from.side) : '') + word;
+      if (S.slips) return { ...sum, acts: [['learn', learn(l, lessonOf(l), 'Learn'), look('learn')], ['train', 'Practice', look('drill')], ['map', 'Your journey']] };
+      // After a clean run: this line again or the journey, then the line to continue to.
+      sum.again = [['learn', learn(l, lessonOf(l), 'Learn again'), 'plain'], ['train', 'Practice again', 'plain'], ['map', 'Your journey', 'plain']];
+      sum.acts = a.l === l ? [] : [['on-learn', learn(a.l, lessonFor(a.l), 'Learn'), look('learn')], ['on-drill', 'Practice', look('drill')]];
     } else Object.assign(sum, { head: 'Your plan from here', beats: fromText(l.plan) });
     // What to do next goes under the summary: its title, which line, and why.
     const why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
@@ -506,7 +517,7 @@
       ...sum,
       tail: `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`,
       beats: [...sum.beats, sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))],
-      acts: [['next', a.go], ['map', 'Your journey']],
+      acts: sum.acts || [['next', a.go], ['map', 'Your journey']],
     };
   }
 
@@ -624,12 +635,13 @@
   const LINKS = ['w', 'b', 'wb'];
   const half = (c, x) => `<svg x="${x}" width="12" height="24" viewBox="${x} 0 12 24"><rect width="24" height="24" fill="${c === 'w' ? '#6d3a7c' : '#fff'}"/><use href="${ref(c === 'w' ? 'P' : 'p')}" x="1" y="1" width="22" height="22"/></svg>`;
   const badge = side => `<svg class="badge" viewBox="0 0 24 24" aria-hidden="true">${half(side[0], 0)}${half(side.at(-1), 12)}</svg>`;
+  const buttons = acts => acts.map(([a, n, look, tip], i) => `<button data-act="${a}"${tip ? ` class="icon" title="${tip}" aria-label="${tip}"` : (look ? look === 'main' : !i) ? ' class="first"' : ''}>${a === 'map' ? MAP : ''}${n}</button>`).join('');
   function drawCoach(short) {
     const t = script(), acts = [...(t.acts || []), ...(t.sides || []).map(c => ['to-' + c, badge(c), 'icon', c === 'wb' ? 'Practice both sides' : `Play it as ${colour(c)}`])];
     beats = short ? t.beats.slice(0, -1) : t.beats;
     const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true);
-    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.tail}${acts.length ? `<div id="acts">${acts.map(([a, n, look, tip], i) => `<button data-act="${a}"${tip ? ` class="icon" title="${tip}" aria-label="${tip}"` : (look ? look === 'main' : !i) ? ' class="first"' : ''}>${a === 'map' ? MAP : ''}${n}</button>`).join('')}</div>` : ''}`;
+    $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').scrollTop = 0;
     // Keep the words on the screen: a little smaller before they have to scroll.
     $('coach').style.fontSize = '';
@@ -831,6 +843,7 @@
     if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
     if (a === 'say') { clearTimeout(timer); only = null; narrate(true, true); }
     if (a === 'next') next();
+    if (a?.startsWith('on-')) goOn(a.slice(3));
     if (a === 'train') start(S.id, 'drill');
     if (a === 'learn') start(lessonOf(line()).id, 'learn', true);
     if (a?.startsWith('to-')) open(version(line(), a.slice(3)).id);
