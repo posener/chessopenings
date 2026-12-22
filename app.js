@@ -448,7 +448,7 @@
       const p = prog.get(back.id), m = often(back, found), days = Math.round((Date.now() - (p.played || p.last || 0)) / 864e5), title = `${done ? 'Continue to' : 'Go back to'}: ${label(back)}`;
       if (both(back) && weak(back, found)) return { l: back, mode: 'drill', back: true, title, why: `${m ? `You keep missing ${number(+m[0])}${back.steps[m[0]].san} there` : `You missed ${p.bad} moves there last time`}. Try it once more.`, go: 'Practice' };
       if (!both(back) && !p.told && !p.won) return { l: back, mode: 'learn', back: true, title, why: `You met this line without its reasons. Hear why each move is played.`, go: 'Learn it' };
-      if (weak(back, found)) return { l: back, mode: 'learn', back: true, title, why: m ? `In that line you keep missing ${number(+m[0])}${back.steps[m[0]].san}. Hear the reason again, then try it.` : `You missed ${p.bad} moves in that line last time. Hear the reasons again, then try it.`, go: 'Learn it' };
+      if (weak(back, found)) return { l: back, mode: 'learn', back: true, title, why: m ? `In that line you keep missing ${number(+m[0])}${back.steps[m[0]].san}.` : `You missed ${p.bad} moves in that line last time.`, go: 'Learn it' };
       if (!p.won) return { l: back, mode: 'drill', back: true, title, why: `You have not practiced this one without a mistake yet. Do that before you start a new line.`, go: 'Practice' };
       return { l: back, mode: 'drill', back: true, title, why: `${ago(days)} One run now keeps it fresh.`, go: 'Practice' };
     }
