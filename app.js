@@ -455,7 +455,7 @@
     }
     if (S.phase === 'advice') {
       const a = advice(S.at > 0);
-      return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'Your progress']] };
+      return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'Your journey']] };
     }
     if (S.phase === 'intro') return { ...out, tail: record(l), acts: prog.get(l.id)?.told ? [['train', 'Skip to practice'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to practice']], head: `${l.group}, as ${you}`, beats: fromText(l.idea) };
     // A training run shows the record until the learner's first move.
@@ -486,7 +486,7 @@
       sum.was = [cheer, S.slips && S.slips < 4 ? `You missed ${S.missed.map(i => number(i) + l.steps[i].san).join(', ')}.` : '', lights].filter(Boolean).join(' ');
       sum.beats = [sayOnly(`${sum.head}. ${cheer}`), sayOnly(`${S.result}.`)];
       const look = mode => (a.mode === mode ? 'main' : 'plain');
-      if (S.slips) return { ...sum, acts: [['learn', 'Learn', look('learn')], ['train', 'Practice', look('drill')], ['map', 'Your progress']] };
+      if (S.slips) return { ...sum, acts: [['learn', 'Learn', look('learn')], ['train', 'Practice', look('drill')], ['map', 'Your journey']] };
     } else Object.assign(sum, { head: 'Your plan from here', beats: fromText(l.plan) });
     // What to do next goes under the summary: its title, which line, and why.
     const why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
@@ -494,7 +494,7 @@
       ...sum,
       tail: `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`,
       beats: [...sum.beats, sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))],
-      acts: [['next', a.go], ['map', 'Your progress']],
+      acts: [['next', a.go], ['map', 'Your journey']],
     };
   }
 
@@ -606,7 +606,7 @@
 
   const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4M10.500 9.300v5.400L15 12z"/></svg></button>';
   const FORK = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14C12 9 6 10 6 4M12 14c0-5 6-4 6-10M3.500 6.500L6 4l2.500 2.500M15.500 6.500L18 4l2.500 2.500"/></svg>';
-  const MAP = $('tomap').querySelector('svg').outerHTML; // every Your progress button carries the menu's map icon
+  const MAP = $('tomap').querySelector('svg').outerHTML; // every Your journey button carries the menu's map icon
   function drawCoach(short) {
     const t = script(), acts = t.acts || [];
     beats = short ? t.beats.slice(0, -1) : t.beats;
@@ -830,8 +830,8 @@
   placeMenu();
 
   // ---------- screens ----------
-  // The app opens on your progress. A lesson takes the screen; going back, or the browser's back button,
-  // returns to the progress, scrolled to the lesson suggested next.
+  // The app opens on Your journey. A lesson takes the screen; going back, or the browser's back button,
+  // returns to it, scrolled to the lesson suggested next.
   function onHome() { return !$('home').hidden; }
   function showHome() {
     clearTimeout(timer);
