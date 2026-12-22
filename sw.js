@@ -8,8 +8,10 @@ const FILES = ['./', 'rules.js', 'openings.js', 'lessons.js', 'course.js', 'voic
 self.addEventListener('install', e => e.waitUntil(caches.open(KEEP).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== KEEP).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 
-const keep = (r, res) => { if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(KEEP).then(c => c.put(r, copy)); } return res; };
-const kept = r => caches.match(r, { ignoreSearch: true }).then(m => m || (r.mode === 'navigate' ? caches.match('./') : undefined));
+// The page's address carries the place in the lesson (?line=...). It is one page, so one copy is kept, without that part.
+const name = r => (r.mode === 'navigate' ? r.url.split('?')[0] : r);
+const keep = (r, res) => { if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(KEEP).then(c => c.put(name(r), copy)); } return res; };
+const kept = r => caches.match(name(r), { ignoreSearch: r.mode !== 'navigate' }).then(m => m || (r.mode === 'navigate' ? caches.match('./') : undefined));
 
 // Always asks the server (a quick check when nothing changed), so the page and its scripts never mix versions.
 function fresh(r) {

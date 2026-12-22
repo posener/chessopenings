@@ -669,6 +669,7 @@
 
   function draw(moved) {
     const l = line(), n = shown();
+    remember();
     drawBoard(moved);
     drawCoach();
     drawBeat();
@@ -931,8 +932,34 @@
   function goHome() { if (history.state?.lesson) history.back(); else showHome(); }
   addEventListener('popstate', e => {
     if (!e.state?.lesson) { if (!onHome()) showHome(); }
+    else if (fits(e.state.S)) restore(e.state);
     else if (onHome()) { showLesson(); show(); }
   });
+  // Where the learner is goes into the address: the line, the mode and the move. The history entry also holds the
+  // whole run, mistakes and hints included, so a reload goes on from the same place.
+  function remember() {
+    if (onHome()) return;
+    const n = shown();
+    try { history.replaceState({ lesson: true, S: { ...S, sel: -1 }, around }, '', `?${new URLSearchParams({ line: S.id, mode: S.mode === 'drill' ? 'practice' : 'learn', ...(n && { move: n }) })}`); } catch { /* the browser limits how often */ }
+  }
+  const fits = s => !!s?.phase && LINES.has(s.id) && s.at <= LINES.get(s.id).steps.length;
+  function restore(was) {
+    clearTimeout(timer);
+    Object.assign(S, was.S);
+    around = !!was.around;
+    showLesson();
+    draw();
+    if (S.phase === 'wait') timer = setTimeout(theirs, 600);
+  }
+  // An address opened without its run, from a link or a bookmark. Practice starts at the first move, since a run
+  // that skips moves would count as a clean one.
+  function openAt(place) {
+    const l = LINES.get(place.get('line')), at = Math.min(Math.max(0, parseInt(place.get('move'), 10) || 0), l.steps.length);
+    start(l.id, place.get('mode') === 'practice' ? 'drill' : 'learn');
+    if (S.mode !== 'learn' || !at) return;
+    Object.assign(S, { at, phase: owns(l, l.steps[at - 1]) ? 'why' : 'opp' });
+    show();
+  }
   // The top bar stays at the top, the Next card sticks below it and the level headings below that,
   // whatever their heights.
   const height = (el, v, on) => new ResizeObserver(([e]) => on.style.setProperty(v, `${e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight}px`)).observe(el);
@@ -1010,9 +1037,13 @@
     Voice.onChange(drawVoice);
     Voice.onLive(drawLive);
     if (was?.form) ['find'].forEach((i, k) => { $(i).value = was.form[k] ?? ''; });
-    if (was?.S?.phase && LINES.has(was.S.id) && was.S.at <= LINES.get(was.S.id).steps.length) { Object.assign(S, was.S); showLesson(); draw(); if (S.phase === 'wait') timer = setTimeout(theirs, 600); }
+    const from = [was, history.state].find(x => fits(x?.S)), place = new URLSearchParams(location.search);
+    if (from) restore(from);
     else {
+      // The entry under a lesson is always My journey, so Back leads there.
+      if (history.state?.lesson || place.has('line')) history.replaceState(null, '', location.pathname);
       suggest();
+      if (LINES.has(place.get('line'))) openAt(place);
     }
     draw();
     drawList();
