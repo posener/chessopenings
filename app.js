@@ -828,7 +828,12 @@
   });
   addEventListener('pointercancel', () => { if (drag) { drag = null; S.sel = -1; draw(); } });
   $('board').addEventListener('click', e => { if (!e.detail) { const sq = e.target.closest('.sq'); if (sq) tap(+sq.dataset.i); } }); // keyboard only
+  // Reached with Tab, the board's squares take the arrow keys. After a click or a touch the arrows step through the moves.
+  let byKey = false;
+  addEventListener('keydown', e => { if (e.key === 'Tab') byKey = true; }, true);
+  addEventListener('pointerdown', () => { byKey = false; }, true);
   $('board').addEventListener('keydown', e => {
+    if (!byKey) return;
     const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 }[e.key], all = [...$('board').children], k = all.indexOf(e.target);
     if (!d || k < 0) return;
     e.preventDefault();
@@ -842,6 +847,14 @@
   const look = n => { clearTimeout(timer); S.sel = -1; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
   $('prev').onclick = () => look(S.peek >= 0 && S.phase !== 'end' ? Infinity : (live() && S.peek < 0 ? top() : shown()) - 1);
   $('main').onclick = next;
+  // Left and right do what Back and Forward do, but never leave a finished line: a held key would start the next one.
+  addEventListener('keydown', e => {
+    const b = { ArrowLeft: $('prev'), ArrowRight: $('main') }[e.key];
+    if (!b || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || onHome() || document.querySelector('dialog[open]') || e.target.closest?.('input,select,textarea')) return;
+    e.preventDefault();
+    if (b.disabled || (b === $('main') && live() && S.peek < 0 && ['end', 'advice'].includes(S.phase))) return;
+    b.click();
+  });
   $('hint').onclick = hint;
   $('voice').onclick = () => { if (!Voice.ready) return; Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); drawVoice(); if (!Voice.on) { Voice.stop(); beat = -1; drawBeat(); } };
   $('natural').onclick = async () => {
