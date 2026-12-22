@@ -150,5 +150,47 @@ d4 d5 c4 c6 = Slav Defence
 d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 = *Czech Variation
 `.trim().split('\n').map(l => l.split(' = ')));
 
-const Course = { LEVELS, NAMES };
+// What to call a move that leaves the line being trained, where NAMES has nothing for that exact move.
+const TURNS = Object.fromEntries(`
+e4 = King’s Pawn Opening
+d4 = Queen’s Pawn Opening
+e4 e5 = Open Game
+e4 e5 Nf3 = King’s Knight Opening
+e4 e5 Nf3 Nc6 = King’s Knight Opening with 2...Nc6
+e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 = line that allows the Fried Liver Attack
+e4 c6 Nc3 = Two Knights Variation
+e4 c6 d4 = main line of the Caro-Kann
+e4 c6 d4 d5 Nc3 = Classical Variation
+e4 c6 d4 d5 exd5 cxd5 Bd3 = Exchange Variation
+d4 d5 = Closed Game
+d4 Nf6 = Indian Defence
+d4 d5 Bf4 c5 = London System with 2...c5
+d4 d5 Bf4 Nf6 = London System with 2...Nf6
+d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 = main line of the London System
+d4 d5 c4 e6 Nf3 = Catalan Opening
+d4 d5 c4 e6 Nc3 = main line of the Queen’s Gambit Declined
+d4 d5 c4 e6 Nc3 Nf6 Bg5 = main line of the Queen’s Gambit Declined
+`.trim().split('\n').map(l => l.split(' = ')));
+// What to call the line being trained, from a given half-move on, where the next name on its road would
+// mislead or give the move away.
+const AIMS = Object.fromEntries(`
+it-knights~b 6 = main line of the Knight Attack
+e5-scholar 1 = defence to Scholar’s Mate
+ck-panov~w 2 = Panov Attack
+qd-london 1 = main answer to the London System
+lon-qb6~b 1 = London line that attacks b2
+lon-kid~b 1 = King’s Indian set-up
+qd-main~w 4 = main line of the Queen’s Gambit Declined
+`.trim().split('\n').map(l => l.split(' = ')).map(([k, name]) => [k.split(' ')[0], { from: +k.split(' ')[1], name }]));
+// Which variation a wrong move goes into, and which one the line needs. sans: the line's moves; i: the move to find.
+function turn(id, sans, i, san) {
+  const at = n => sans.slice(0, n).join(' '), named = n => NAMES[at(n)]?.replace('*', '');
+  const path = [...sans.slice(0, i), san].join(' '), played = TURNS[path] || NAMES[path]?.replace('*', '');
+  let needed = AIMS[id]?.from <= i ? AIMS[id].name : '';
+  for (let n = i + 1; !needed && n <= sans.length; n++) needed = named(n);
+  for (let n = i; !needed && n > 0; n--) needed = named(n);
+  return played && needed && played !== needed ? { played, needed } : null;
+}
+
+const Course = { LEVELS, NAMES, TURNS, AIMS, turn };
 globalThis.Course = Course;

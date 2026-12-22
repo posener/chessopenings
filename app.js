@@ -268,13 +268,16 @@
     const s = stateAt(S.at), tried = R.legal(s).find(m => m.from === from && m.to === to);
     if (!tried) return draw();
     const san = R.san(s, tried), path = x.path.slice(0, x.path.lastIndexOf(' ') + 1) + san, words = L.words(tried, san);
-    const twin = [...LINES.values()].find(l => l.side === line().side && l.steps[S.at]?.path === path), loss = punish(s, tried);
+    const same = [...LINES.values()].filter(l => l.steps[S.at]?.path === path), twin = same.find(l => l.side === line().side), loss = punish(s, tried);
     if (S.mode === 'drill') {
-      // Training explains nothing: it only says the move is not this line's.
+      // Training explains nothing: it only says the move is not this line's, and which variation it belongs to.
+      // A move that only the other colour's lessons know is a mistake to learn from, so it still counts as a miss.
       if (!twin) slip();
       // What is said comes from a few fixed sentences, so it can be recorded one day; the screen names the move.
       const bulb = S.hints < hints().length ? ' The light bulb gives a hint.' : '', no = pick(NOPE);
-      S.msg = twin ? { text: `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.`, say: pick(TWIN) }
+      const turn = same.length ? Course.turn(S.id, line().steps.map(v => v.san), S.at, san) : null;
+      S.msg = turn ? { text: `${words}? You are playing the ${turn.played}, but here you need the ${turn.needed}.${bulb}` }
+        : twin ? { text: `${words} is a good move, but it belongs to another lesson: ${twin.name}. This line plays something else.`, say: pick(TWIN) }
         : { text: `${words}? ${no}${bulb}`, say: `${no}${bulb}` };
     } else if (twin) S.msg = { text: `${words} is a good move too. It belongs to another lesson: ${twin.name}. Look for a different one here.`, say: pick(TWIN) };
     else S.msg = loss || ((say => ({ text: `${words}: ${say[0].toLowerCase() + say.slice(1)}`, say }))(pick(MEH)));

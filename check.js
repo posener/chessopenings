@@ -57,4 +57,20 @@ for (const k of sideOf.keys()) { const n = placed.filter(x => x[0] === k).length
 const paths = OPENINGS.flatMap(o => o.lines.map(l => l.moves.replace(/\{[^}]*\}/g, ' ').trim().split(/\s+/).join(' ')));
 for (const n in Course.NAMES) if (!paths.some(p => (p + ' ').startsWith(n + ' '))) say('name without a line', n);
 for (const p of paths) if (!Object.keys(Course.NAMES).some(n => (p + ' ').startsWith(n + ' '))) say('line without a name', p);
-console.log({ lines, lessons: keys.size, moves, reasons: notes.size, marks, bad });
+
+// In training, a wrong move that another line plays names both variations, without giving the move away.
+const roads = OPENINGS.flatMap(o => o.lines.flatMap(l => [...'wb'].filter(c => l.key[c]).map(c => ({ id: l.key[c], c, p: l.moves.replace(/\{[^}]*\}/g, ' ').trim().split(/\s+/) }))));
+const label = new Map(Course.LEVELS.flatMap(v => [...'wb'].flatMap(c => v[c].steps.map(x => [x[0], x[1]])))), used = new Set(), turns = new Set();
+for (const l of roads) for (let i = l.c === 'w' ? 0 : 1; i < l.p.length; i += 2) {
+  const pre = l.p.slice(0, i).join(' ');
+  for (const x of roads) if (x.p.slice(0, i).join(' ') === pre && x.p[i] && x.p[i] !== l.p[i]) {
+    const t = Course.turn(l.id, l.p, i, x.p[i]), path = [...l.p.slice(0, i), x.p[i]].join(' ');
+    used.add(path); if (Course.AIMS[l.id]?.from <= i) used.add(l.id);
+    if (!t) { if (x.c === l.c) say('no variation names', l.id, path); continue; }
+    turns.add(`${l.id} | ${path} | ${t.played} -> ${t.needed}`);
+    if (t.needed.includes(l.p[i]) && !label.get(l.id).includes(l.p[i])) say('variation name gives the move away', l.id, path, '|', t.needed);
+  }
+}
+for (const k of [...Object.keys(Course.TURNS), ...Object.keys(Course.AIMS)]) if (!used.has(k)) say('unused variation name', k);
+if (process.argv.includes('--turns')) console.log([...turns].join('\n'));
+console.log({ lines, turns: turns.size, lessons: keys.size, moves, reasons: notes.size, marks, bad });
