@@ -223,9 +223,9 @@
   // opp (their move explained), wait, end (the plan from here).
   // at: moves played so far. view: the position on show while looking back, -1 for the live one.
   // missed: the moves that count as a miss in this run. used: how many hints each move took.
-  // pre: the premove, made while the reply is still coming: {from, to}.
+  // pre: the premoves waiting for their turn, in order: {from, to}.
   // peek: the missed move whose position is on show, -1 for none. Only on the end screen and with the record at the start.
-  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, peek: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, used: {}, pre: null, result: '' };
+  const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, peek: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, used: {}, pre: [], result: '' };
   const prefs = { voice: true, speed: 1, ...local('prefs') };
   let timer = 0, beats = [], beat = -1, only = null, canLive = false;
   const line = () => LINES.get(S.id);
@@ -241,7 +241,7 @@
     showLesson();
     if (both(LINES.get(id))) mode = 'drill';
     around = false;
-    Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, used: {}, pre: null, result: '', phase: 'intro' });
+    Object.assign(S, { id, mode, at: 0, view: -1, slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, used: {}, pre: [], result: '', phase: 'intro' });
     const l = line();
     if (mode === 'drill' || now) return begin();
     show();
@@ -264,20 +264,44 @@
     if (S.mode === 'drill' && !line().steps[S.at + 1]) { const m = step().m; Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, hints: 0, sel: -1, msg: null, phase: 'wait' }); return finish(m); }
     const skip = S.mode === 'drill' || (known.has(line().side + step().k) && !prog.get(S.id)?.told);
     const sel = S.sel;
+    S.pre = S.pre.slice(0, premoved(step().after).n);
     advance(skip && line().steps[S.at + 1] ? 'ask' : 'opp');
-    if (S.pre) timer = setTimeout(playPre, 280); // the reply slides in first
+    if (S.pre.length) { timer = setTimeout(playPre, 280); hold(sel); } // the reply slides in first
     else if (sel >= 0 && mine() && R.colour(stateAt(S.at).board[sel]) === step().by) { S.sel = sel; mark(); } // picked up early, not yet placed
   }
-  // Premoves, in practice: while the other side's reply is coming, the next move can already be made.
-  const early = () => S.mode === 'drill' && S.phase === 'wait' && live() && S.peek < 0 && !!step() && !mine() && !!line().steps[S.at + 1] && owns(line(), line().steps[S.at + 1]);
+  // Premoves, in practice: while the other side's reply is coming, the next moves can already be made, as many as
+  // the line has left. Each is played after the reply before it.
+  const early = () => S.mode === 'drill' && !both(line()) && live() && S.peek < 0 && (S.phase === 'wait' || (S.phase === 'ask' && S.pre.length > 0))
+    && line().steps.slice(S.at).filter(x => owns(line(), x)).length > S.pre.length;
+  // The board as it looks once the premoves are played, and how many of them still have their piece.
+  function premoved(s) {
+    const board = [...s.board], own = i => board[i] && R.colour(board[i]) === line().side;
+    let n = 0;
+    for (const { from, to } of S.pre) {
+      if (!own(from)) break;
+      board[to] = board[from];
+      board[from] = null;
+      if (/k/i.test(board[to]) && Math.abs(to - from) === 2) {
+        const [a, b] = to > from ? [to + 1, to - 1] : [to - 2, to + 1];
+        if (own(a)) { board[b] = board[a]; board[a] = null; }
+      }
+      n++;
+    }
+    return { board, n };
+  }
+  const onBoard = () => premoved(stateAt(S.at)).board;
+  // A piece picked up for a premove stays picked up when the position moves on.
+  function hold(sel) {
+    if (sel >= 0 && early() && R.colour(onBoard()[sel]) === line().side) { S.sel = sel; mark(); }
+  }
   // Where a piece could go once the reply is played. Pieces in the way may move, so they do not stop it. Its own
-  // side's pieces do, unless the reply could take them: then it takes back.
-  function reach(s, i) {
+  // side's pieces do, unless the reply could take them: then it takes back. `any`: a later reply may take them too.
+  function reach(s, i, any) {
     const p = s.board[i], c = R.colour(p), k = p.toLowerCase(), x = i % 8, y = i >> 3, up = c === 'w' ? -1 : 1;
     const taken = new Set(R.legal(s).map(m => m.to));
     return [...s.board].map((_, to) => to).filter(to => {
       const dx = to % 8 - x, dy = (to >> 3) - y, ax = Math.abs(dx), ay = Math.abs(dy), q = s.board[to];
-      if (to === i || (q && R.colour(q) === c && !taken.has(to))) return false;
+      if (to === i || (q && R.colour(q) === c && (any ? q.toLowerCase() === 'k' : !taken.has(to)))) return false;
       if (k === 'n') return ax * ay === 2;
       if (k === 'b') return ax === ay;
       if (k === 'r') return !dx || !dy;
@@ -287,16 +311,22 @@
     });
   }
   // The squares the picked-up piece can go to.
-  const goes = i => (i < 0 ? [] : early() ? reach(stateAt(S.at), i) : R.legal(stateAt(S.at)).filter(m => m.from === i).map(m => m.to));
+  const goes = (i, any) => (i < 0 ? [] : early() ? reach({ ...stateAt(S.at), board: onBoard(), turn: other(line().side), ep: -1 }, i, any) : R.legal(stateAt(S.at)).filter(m => m.from === i).map(m => m.to));
   function playPre() {
-    const p = S.pre;
-    S.pre = null;
-    if (p && S.phase === 'ask' && live()) attempt(p.from, p.to, true); // not legal after this reply: it is dropped
+    clearTimeout(timer);
+    if (drag) return void (timer = setTimeout(playPre, 80));
+    if (S.phase !== 'ask' || !live() || !S.pre.length) return;
+    const [p, ...rest] = S.pre, x = step(), sel = S.sel;
+    if (x.m.from !== p.from || x.m.to !== p.to) return attempt(p.from, p.to, true); // wrong, or not legal after this reply: the rest is dropped too
+    S.pre = rest;
+    played(true);
+    hold(sel);
   }
-  // A move by hand: played now, or kept as the premove.
+  // A move by hand: played now, or added to the premoves.
   function move(from, to, quick) {
-    if (!early()) return attempt(from, to, quick);
-    S.pre = goes(from).includes(to) ? { from, to } : null;
+    if (!early() && !S.pre.length) return attempt(from, to, quick);
+    // Tapping another piece of your own picks that one up instead, but a drag onto it can only mean taking back there.
+    if (early() && goes(from, quick).includes(to)) S.pre = [...S.pre, { from, to }];
     S.sel = -1;
     draw();
   }
@@ -307,7 +337,7 @@
     if (S.phase === 'intro') return begin();
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
-    if (S.phase === 'ask') return S.mode === 'learn' ? played() : null;
+    if (S.phase === 'ask') return S.mode === 'learn' ? played() : S.pre.length ? playPre() : null;
     goOn();
   }
   // From an end screen to the line it suggests, in the suggested mode or the one asked for.
@@ -326,7 +356,7 @@
     const x = step();
     if (!mine()) return;
     S.sel = -1;
-    S.pre = null;
+    S.pre = [];
     if (S.phase !== 'ask') S.phase = 'ask';
     if (x.m.from === from && x.m.to === to) return played(quick);
     const s = stateAt(S.at), tried = R.legal(s).find(m => m.from === from && m.to === to);
@@ -387,7 +417,7 @@
   function hint() {
     const all = hints();
     clearTimeout(timer);
-    S.pre = null;
+    S.pre = [];
     if (S.hints >= all.length) return narrate(true, true); // every hint is out: hear them again
     const h = all[S.hints++];
     S.used[S.at] = S.hints;
@@ -619,19 +649,20 @@
   function drawBoard(moved) {
     const n = shown(), s = stateAt(n), last = n ? line().steps[n - 1].m : null, x = live() ? step() : null;
     const myTurn = live() && S.peek < 0 && mine() && S.phase !== 'why', focus = document.activeElement?.dataset?.i;
-    const to = live() && S.peek < 0 ? goes(S.sel) : [], own = early() ? step().by === 'w' ? 'b' : 'w' : myTurn ? s.turn : '';
+    const to = live() && S.peek < 0 ? goes(S.sel) : [], own = early() ? line().side : myTurn && !S.pre.length ? s.turn : '';
+    const board = live() && S.peek < 0 ? premoved(s).board : s.board, blue = new Set(S.pre.flatMap(p => [p.from, p.to]));
     let html = '';
     for (let k = 0; k < 64; k++) {
-      const i = flipped() ? 63 - k : k, p = s.board[i], dark = ((i >> 3) + i) % 2, can = own && p && R.colour(p) === own;
+      const i = flipped() ? 63 - k : k, p = board[i], dark = ((i >> 3) + i) % 2, can = own && p && R.colour(p) === own;
       const c = ['sq', dark && 'd', last && (last.from === i || last.to === i) && 'last', S.sel === i && 'sel', can && 'mine',
-        S.pre && (S.pre.from === i || S.pre.to === i) && 'pre',
+        blue.has(i) && 'pre',
         S.show === 1 && x?.m.from === i && 'nudge', to.includes(i) && 'to' + (p ? ' full' : '')].filter(Boolean).join(' ');
       const label = R.name(i) + (p ? `, ${R.colour(p) === 'w' ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}` : '');
       html += `<button class="${c}" data-i="${i}" tabindex="${k === 0 ? 0 : -1}" aria-label="${label}">${p ? `<svg class="pc"><use href="${ref(p)}"/></svg>` : ''}${k % 8 === 0 ? `<i class="r">${8 - (i >> 3)}</i>` : ''}${k > 55 ? `<i class="f">${'abcdefgh'[i % 8]}</i>` : ''}</button>`;
     }
     $('board').innerHTML = html;
     if (focus) { const b = $('board').querySelector(`[data-i="${focus}"]`); b.tabIndex = 0; b.focus({ preventScroll: true }); }
-    if (moved && !calm.matches) {
+    if (moved && !calm.matches && board[moved.to] === s.board[moved.to]) {
       const [fx, fy] = place(moved.from), [tx, ty] = place(moved.to), sq = $('board').querySelector(`[data-i="${moved.to}"]`), el = sq.querySelector('.pc'), w = sq.offsetWidth;
       // Above the arrows only while it slides in, so the arrows stay visible afterwards.
       sq.style.zIndex = 4;
@@ -820,35 +851,32 @@
   let drag = null;
   // Shows the picked-up piece's squares without rebuilding the board, which would cut a touch short.
   function mark() {
-    const s = stateAt(S.at), to = goes(S.sel);
+    const board = onBoard(), to = goes(S.sel), blue = new Set(S.pre.flatMap(p => [p.from, p.to]));
     for (const b of $('board').children) {
       const i = +b.dataset.i;
       b.classList.toggle('sel', i === S.sel);
-      b.classList.toggle('pre', !!S.pre && (S.pre.from === i || S.pre.to === i));
+      b.classList.toggle('pre', blue.has(i));
       b.classList.toggle('to', to.includes(i));
-      b.classList.toggle('full', to.includes(i) && !!s.board[i]);
+      b.classList.toggle('full', to.includes(i) && !!board[i]);
     }
   }
   const squareAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq');
   function tap(i) {
     if (!live() || S.peek >= 0) return look(Infinity);
     if (['intro', 'why', 'advice'].includes(S.phase) && !mine()) return next();
-    const s = stateAt(S.at), p = s.board[i], pre = early();
-    if (!mine() && !pre) return;
-    const was = S.pre;
-    S.pre = null;
+    const p = onBoard()[i], pre = early(), queued = S.pre.length > 0;
+    if (!mine() && !pre && !queued) return;
     if (pre && S.sel >= 0 && goes(S.sel).includes(i)) return move(S.sel, i);
-    if (p && R.colour(p) === (pre ? other(s.turn) : s.turn)) { S.sel = S.sel === i || was?.from === i ? -1 : i; return mark(); }
+    if (p && R.colour(p) === (pre ? line().side : queued ? '' : stateAt(S.at).turn)) { S.sel = S.sel === i ? -1 : i; return mark(); }
     if (S.sel >= 0) return move(S.sel, i);
-    if (was) mark();
+    if (queued) { S.pre = []; draw(); } // a tap beside the pieces takes the premoves back
   }
   $('board').addEventListener('pointerdown', e => {
     const sq = e.target.closest('.sq');
     if (!sq || e.button) return;
     const i = +sq.dataset.i;
     if (sq.classList.contains('mine') && !(early() && goes(S.sel).includes(i))) {
-      const was = S.sel === i || S.pre?.from === i;
-      S.pre = null;
+      const was = S.sel === i;
       S.sel = i;
       mark();
       const el = sq.querySelector('.pc');
@@ -891,7 +919,7 @@
   // Back and forward stop at every move, the other side's too. The lesson's own screen stands for the
   // last move only while it explains that move; otherwise that move gets a step of its own.
   const top = () => (S.at && !['why', 'opp'].includes(S.phase) ? S.at + 1 : S.at);
-  const look = n => { clearTimeout(timer); S.sel = -1; S.pre = null; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
+  const look = n => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
   $('prev').onclick = () => look(S.peek >= 0 && S.phase !== 'end' ? Infinity : (live() && S.peek < 0 ? top() : shown()) - 1);
   $('main').onclick = next;
   // Left and right do what Back and Forward do, but never leave a finished line: a held key would start the next one.
@@ -925,7 +953,7 @@
       Voice.stop();
       beat = -1;
       S.sel = -1;
-      S.pre = null;
+      S.pre = [];
       S.peek = S.peek === +miss ? -1 : +miss;
       if (S.peek < 0 && S.phase === 'wait') return theirs();
       draw();
@@ -994,10 +1022,11 @@
     clearTimeout(timer);
     Object.assign(S, was.S);
     around = !!was.around;
-    if (S.phase !== 'wait') S.pre = null;
+    if (!Array.isArray(S.pre)) S.pre = [];
     showLesson();
     draw();
     if (S.phase === 'wait') timer = setTimeout(theirs, 600);
+    else if (S.pre.length) timer = setTimeout(playPre, 600);
   }
   // An address opened without its run, from a link or a bookmark. Practice starts at the first move, since a run
   // that skips moves would count as a clean one.
