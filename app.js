@@ -530,6 +530,17 @@
     const soon = [...LINES.values()].filter(x => prog.get(x.id)?.seen).sort((a, b) => prog.get(a.id).due - prog.get(b.id).due)[0], d = soon ? Math.round((prog.get(soon.id).due - dayStart()) / 864e5) : 0;
     return { l: soon || l, mode: 'drill', rest: true, title: 'Nothing left for today', why: `You have learned every line. Go and play a real game. The next one to come back is ${label(soon || l)}, ${when(d)}.`, go: 'Practice it now' };
   }
+  // I'm feeling lucky: practice of a random line that was learned, and not the one just played when there is another.
+  const learned = () => [...LINES.values()].filter(l => { const p = prog.get(l.id); return both(l) ? p?.seen : p?.told || p?.won; });
+  let lucky = '';
+  function feelLucky() {
+    const all = learned(), at = l => prog.get(l.id).played || prog.get(l.id).last || 0, newest = Math.max(...all.map(at));
+    const others = all.filter(l => l.id !== lucky), rested = others.filter(l => at(l) < newest);
+    const l = pick([rested, others, all].find(x => x.length) || []);
+    if (!l) return;
+    lucky = l.id;
+    follow({ l, mode: 'drill' });
+  }
   // The opening screen: the suggested lesson, before anything is played.
   function suggest() {
     const a = advice();
@@ -776,7 +787,7 @@
   const wide = () => Math.max(3, Math.min(6, Math.floor($('levels').clientWidth / 128)));
   function drawMap(a = advice()) {
     cols = wide();
-    $('next').innerHTML = `<div><h3>${esc(a.title)}</h3><p>${a.rest ? '' : esc(as(a.l)) + '. '}${esc(a.why)}</p></div><button class="btn">${esc(a.go)}</button>`;
+    $('next').innerHTML = `<div><h3>${esc(a.title)}</h3><p>${a.rest ? '' : esc(as(a.l)) + '. '}${esc(a.why)}</p></div><div class="go2"><button class="btn" data-go="next">${esc(a.go)}</button>${learned().length ? '<button class="btn plain" data-go="lucky" title="Practice a random opening you have learned">I’m feeling lucky</button>' : ''}</div>`;
     $('levels').innerHTML = Course.LEVELS.map((v, n) => `<section class="level"><h3 class="lv"><span>Level ${n + 1}: ${esc(v.name)}</span><small>${v.steps.filter(([id]) => prog.get(id)?.won).length} of ${v.steps.length}<span class="vh"> mastered</span></small></h3>${path(v, a)}</section>`).join('');
   }
   function path({ steps }, a) {
@@ -1069,7 +1080,7 @@
     open(to.id);
   };
   $('review').onclick = () => follow(advice());
-  $('next').onclick = e => { if (e.target.closest('button')) follow(advice()); };
+  $('next').onclick = e => { const b = e.target.closest('[data-go]'); if (b) b.dataset.go === 'lucky' ? feelLucky() : follow(advice()); };
   // The side menu. The lesson pauses while it is open and goes on where it was when it closes.
   const side = $('side');
   let away = false;
