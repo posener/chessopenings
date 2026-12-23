@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Try a faster voice</title>
+<style>
+*{box-sizing:border-box;margin:0}body{font:17px/1.45 system-ui,sans-serif;background:#3f1749;color:#fff;padding:20px 16px 40px}
+main{max-width:560px;margin:auto;display:grid;gap:18px}h1{font-size:26px}h2{font-size:19px;margin-bottom:6px}
+section{border:2px solid #8b5c96;border-radius:8px;padding:14px;display:grid;gap:10px}p,small{color:#e6cfe6}
+button,select{font:inherit;font-weight:700;min-height:46px;border-radius:6px;padding:8px 14px;cursor:pointer}
+button{border:2px solid #8b5c96;background:none;color:#fff;text-align:left}button.main{background:#ffc933;border-color:#ffc933;color:#24102b;text-align:center}button:disabled{opacity:.45;cursor:default}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700}select{background:#532a5f;color:#fff;border:2px solid #8b5c96}
+.line{display:grid;gap:6px}progress{width:100%;height:12px;accent-color:#ffc933}[hidden]{display:none!important}a{color:#ffc933}
+</style></head><body><main>
+<h1>Try a faster voice</h1>
+<p>Compare the natural voice with a faster one, and see how quick it is on this device.</p>
+<section><h2>The natural voice now</h2><p>These are recordings, so they start at once.</p><div class="line" id="now"></div></section>
+<section><h2>The faster voice</h2>
+<p id="note">It downloads about 262 MB once. Best on Wi-Fi.</p>
+<button class="main" id="get">Download it</button><progress id="bar" max="1" value="0" hidden></progress>
+<label>Voice<select id="who" disabled><option value="F1">Woman 1</option><option value="F2">Woman 2</option><option value="F3">Woman 3</option><option value="F4">Woman 4</option><option value="F5">Woman 5</option><option value="M1">Man 1</option><option value="M2">Man 2</option><option value="M3">Man 3</option><option value="M4">Man 4</option><option value="M5">Man 5</option></select></label>
+<div class="line" id="new"></div><p id="time" role="status"></p></section>
+<p><a href="../">Back to the trainer</a></p>
+</main>
+<script type="module">
+const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm', MODEL = 'onnx-community/Supertonic-TTS-ONNX';
+const NOW = [[0, 'The knight comes out and guards the centre.'], [2, 'The bishop aims at f7 and keeps an eye on d5, so Black cannot easily free the centre.'], [3, 'Black answers in the centre, and the bishop can come out.']];
+// What is shown, and what is said where the spelling has to help.
+const NEW = [...NOW.map(x => [x[1], x[1].replace(/\b([a-h])([1-8])\b/g, (_, f, r) => f.toUpperCase() + r)]),
+  ['Black played pawn to e5.', 'Black played pawn to E5.'],
+  ['The Caro-Kann, the Giuoco Piano, the Ruy Lopez and the Philidor.', 'The Kahro Kahn, the Joo-oko Piano, the Rooey Lopez and the Feelidor.']];
+const $ = id => document.getElementById(id), audio = new Audio();
+let tts = null, where = '';
+const add = (box, text, f, off) => { const b = document.createElement('button'); b.textContent = text; b.disabled = !!off; b.onclick = f; $(box).append(b); };
+for (const [i, text] of NOW) add('now', text, () => { audio.src = `try/now-${i}.m4a`; audio.play(); });
+for (const [text, said] of NEW) add('new', text, () => say(said), true);
+const lock = on => document.querySelectorAll('#new button, #who').forEach(b => { b.disabled = on; });
+function wav(x, rate) {
+  const b = new DataView(new ArrayBuffer(44 + x.length * 2)), w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + x.length * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, x.length * 2, true);
+  for (let i = 0; i < x.length; i++) b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 0x7fff, true);
+  return URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' }));
+}
+const make = text => tts(text, { speaker_embeddings: `https://huggingface.co/${MODEL}/resolve/main/voices/${$('who').value}.bin`, num_inference_steps: 5, speed: 1 });
+async function say(text) {
+  // Some phones only play sound that starts inside a touch, so the player is woken here first.
+  audio.src = wav(new Float32Array(400), 8000); audio.play().catch(() => {});
+  lock(true);
+  $('time').textContent = 'Making the sentence…';
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const t = performance.now(), a = await make(text), took = (performance.now() - t) / 1000, lasts = a.audio.length / a.sampling_rate;
+    audio.src = wav(a.audio, a.sampling_rate); audio.play().catch(() => {});
+    $('time').textContent = `Made in ${took.toFixed(1)} seconds. It lasts ${lasts.toFixed(1)} seconds. ${where}`;
+  } catch (e) { $('time').textContent = 'That did not work: ' + (e?.message || e); }
+  lock(false);
+}
+$('get').onclick = async () => {
+  $('get').disabled = true; $('bar').hidden = false;
+  const seen = {}, progress_callback = p => {
+    if (p.status !== 'progress' || !p.total) return;
+    seen[p.file] = [p.loaded, p.total];
+    const all = Object.values(seen), got = all.reduce((s, x) => s + x[0], 0);
+    $('bar').value = got / Math.max(262e6, all.reduce((s, x) => s + x[1], 0));
+    $('note').textContent = `Downloading: ${Math.round(got / 1e6)} of about 262 MB.`;
+  };
+  try {
+    const { pipeline } = await import(LIB);
+    const gpu = !!(await navigator.gpu?.requestAdapter?.().catch(() => null));
+    const start = device => pipeline('text-to-speech', MODEL, { device, dtype: 'fp32', progress_callback });
+    const ready = async device => { tts = await start(device); $('note').textContent = 'Getting ready…'; await make('Ready.'); where = device === 'webgpu' ? 'It runs on the graphics chip.' : 'It runs on the main processor.'; };
+    try { await ready(gpu ? 'webgpu' : 'wasm'); } catch (e) { if (!gpu) throw e; await ready('wasm'); }
+    $('note').textContent = 'Ready. Tap a sentence to hear it.';
+    $('get').hidden = $('bar').hidden = true;
+    lock(false);
+  } catch (e) { $('note').textContent = 'It did not start on this device: ' + (e?.message || e); $('get').disabled = false; $('bar').hidden = true; }
+};
+</script></body></html>
