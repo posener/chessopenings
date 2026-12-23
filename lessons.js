@@ -54,6 +54,62 @@ globalThis.Lessons = (() => {
       }
     }
   }
+  // ---------- moves named in the text ----------
+  // Every move named in a lesson can be shown on the board. A move with its number ("8...Nxd4", "9.Nxd4") is placed by
+  // that number, counting from the position the text is about. A piece move, a capture or castling right after another
+  // move ("9.Nxd4 Qxd4") follows it. Pawn walks need their number there, or they would read as squares.
+  const SAN = '(?:O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|(?:[a-h]x)?[a-h][1-8](?:=[QRBN])?)[+#]?';
+  const NUMBERED = new RegExp('(?<![\\w.])(\\d+)(\\.\\.\\.|\\.)(' + SAN + ')(?![\\w=])');
+  const FOLLOWS = /^(\s*)((?:O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x[a-h][1-8](?:=[QRBN])?)[+#]?)(?![\w=])/;
+  // The turn passed, to show a move that is only threatened.
+  const pass = s => ({ ...s, turn: s.turn === 'w' ? 'b' : 'w', ep: -1, full: s.full + (s.turn === 'b' ? 1 : 0) });
+  // The positions along a line of moves from `base`. A null move is the other side passing.
+  const along = (base, moves) => moves.reduce((all, x) => [...all, x ? R.make(all.at(-1), x.m) : pass(all.at(-1))], [base]);
+  // Sentences from read() -> the same, each named move a part of its own: {text, line: [{m, san} | null], base, marks}.
+  function lines(sentences, base, errors = []) {
+    const black = base.turn === 'b' ? 1 : 0;
+    let cur = [], after = false, spaced = false; // the line being told, and whether a move without a number may follow
+    const take = (san, ply) => {
+      if (ply < 0) return null; // a move already played
+      if (ply > cur.length + 1) return void errors.push(`${san}: a move is missing before it`);
+      const seq = cur.slice(0, ply);
+      if (seq.length < ply) seq.push(null); // only threatened: the other side's move is passed over
+      // The check or mate sign may be left out: "4.Qxf7, checkmate".
+      const after = from => {
+        const s = along(base, from).at(-1), m = R.find(s, san), full = m && R.san(s, m);
+        return full && (full === san || full.replace(/[+#]$/, '') === san) ? [...from, { m, san: full }] : null;
+      };
+      // Else as if the move named just before had not been made: "no need for 5.cxd4 yet, as 5...dxc3 loses a knight".
+      const got = after(seq) || (ply && seq.at(-1) ? after([...seq.slice(0, -1), null]) : null);
+      if (!got) return void errors.push(`${san}: not a move here`);
+      return (cur = got);
+    };
+    return sentences.map(parts => parts.flatMap(p => {
+      const out = [];
+      let t = p.text;
+      const plain = x => {
+        if (!x) return;
+        out.push({ ...p, text: x });
+        if (/\S/.test(x)) after = false; else spaced = true;
+      };
+      while (t) {
+        const f = after && FOLLOWS.exec(t), follows = f && (f[1] || spaced), n = follows ? null : NUMBERED.exec(t);
+        if (!follows && !n) { plain(t); break; }
+        const at = follows ? f[1].length : n.index, end = follows ? f[0].length : n.index + n[0].length;
+        const ply = follows ? cur.length : (n[1] - base.full) * 2 + (n[2] === '...' ? 1 : 0) - black;
+        plain(t.slice(0, at));
+        const seq = take(follows ? f[2] : n[3], ply), text = t.slice(at, end);
+        if (seq) {
+          out.push({ text, line: seq, base, marks: [{ kind: 'move', path: [seq.at(-1).m.from, seq.at(-1).m.to], n: seq.length }] });
+          after = true;
+          spaced = false;
+        } else plain(text);
+        t = t.slice(end);
+      }
+      return out;
+    }));
+  }
+
   // Null when the mark is true of this board, else what is wrong with it.
   function wrong(m, board) {
     const [a, b] = m.path, p = board[a];
@@ -80,8 +136,8 @@ globalThis.Lessons = (() => {
     return enemy ? 'that is an attack' : null;
   }
 
-  // Splits '{problem | reason}'.
-  const split = note => { const [a, b] = note.split(/\s*\|\s*/); return b === undefined ? { why: a.trim() } : { ask: a.trim(), why: b.trim() }; };
+  // Splits '{problem | reason}', or '{problem | reason | what else is played here}'.
+  const split = note => { const [a, b, c] = note.split(/\s*\|\s*/); return b === undefined ? { why: a.trim() } : { ask: a.trim(), why: b.trim(), ...(c && { also: c.trim() }) }; };
 
   // Names for moves and text that a voice can say.
   const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -97,5 +153,5 @@ globalThis.Lessons = (() => {
     .replace(/\b([a-h])([1-8])\b/g, (_, f, r) => f.toUpperCase() + r).replace(/\b([a-h])-(pawn|file)/g, (_, f, w) => `${f.toUpperCase()} ${w}`).replace(/’/g, "'");
   const plain = sentence => sentence.map(p => p.text).join('');
 
-  return { read, wrong, split, words, spoken, plain, NAMES };
+  return { read, lines, along, wrong, split, words, spoken, plain, NAMES };
 })();

@@ -4,7 +4,7 @@
 // NAMES: moves -> name. "*" marks a move that stays on the main line of its opening.
 const LEVELS = [
   { name: 'First games', steps: [
-    ['it-quiet', 'Italian, main line', 'The calm main road. Develop, castle, then prepare d4.'],
+    ['it-quiet', 'Italian, main line', 'The calm main line. Develop, castle, then prepare d4.'],
     ['e5-ital', 'Italian, main line', 'The same opening as White’s first lesson, seen from the other side.'],
     ['it-quiet~both', 'Italian, main line', 'Now find the moves of both sides. White prepares d4, and Black gets ready for it.'],
     ['e5-scholar', 'Stop Scholar’s Mate', 'The quick mate on f7 is the first trick to know. Stop it and gain time.'],

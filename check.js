@@ -12,11 +12,19 @@ for (const [f, d, want] of [
 
 let bad = 0, moves = 0, marks = 0; const notes = new Map(), all = [], keys = new Set();
 const say = (...t) => { bad++; console.log(...t); };
+let named = 0;
 const test = (id, where, text, s) => {
   for (const raw of text.match(/<[^>]*>/g) || []) if (!/^<[^<>:]+:[^<>]+>$/.test(raw)) say('MARKUP', id, where, raw);
-  const got = L.read(text);
-  if (got.some(x => L.plain(x).includes('<'))) say('MARKUP', id, where, text);
-  for (const x of got) for (const p of x) for (const m of p.marks || []) { marks++; const w = L.wrong(m, s.board); if (w) say('MARK', id, where, m.text, w); }
+  const read = L.read(text), errs = [], got = L.lines(read, s, errs);
+  if (read.some(x => L.plain(x).includes('<'))) say('MARKUP', id, where, text);
+  for (const e of errs) say('LINE', id, where, e);
+  // A pawn move right after another move needs its number, or it reads as the name of a square.
+  const bare = /\d\.(\.\.)?(O-O(-O)?|[KQRBN]?[a-h]?x?[a-h][1-8])[+#]? [a-h][1-8]\b(?!-)/.exec(read.map(L.plain).join(' '));
+  if (bare) say('LINE', id, where, 'number the pawn move:', bare[0]);
+  for (const x of read) for (const p of x) for (const m of p.marks || []) { marks++; const w = L.wrong(m, s.board); if (w) say('MARK', id, where, m.text, w); }
+  named += got.flat().filter(p => p.line).length;
+  if (process.argv.includes('--lines')) for (const p of got.flat()) if (p.line) console.log(id, where, '|', p.text, '=', p.line.map(x => (x ? x.san : '-')).join(' '));
+  return got;
 };
 let lines = 0;
 for (const o of OPENINGS) for (const l of o.lines) {
@@ -31,11 +39,13 @@ for (const o of OPENINGS) for (const l of o.lines) {
       notes.set(prev.k, id);
       const n = L.split(t.slice(1, -1));
       if (!n.ask) say('no problem text', id, prev.san);
-      test(id, prev.san + ' before', n.ask || '', prev.s); test(id, prev.san + ' after', n.why, s);
+      const asked = test(id, prev.san + ' before', n.ask || '', prev.s);
+      test(id, prev.san + ' after', n.why, s);
+      if (n.also) test(id, prev.san + ' also', n.also, prev.s);
       // The problem text is a hint in practice: it must not give the move away.
       const named = prev.san.replace(/[+#x]/g, ''), said = L.read(n.ask || '').map(L.plain).join(' ');
       if (new RegExp('\\b' + named + '\\b').test(said) || (/^O-O/.test(prev.san) && /castl/i.test(said))) say('problem names the move', id, prev.san, '|', n.ask);
-      const shown = L.read(n.ask || '').flat().flatMap(p => p.marks || []).find(k => (k.kind === 'move' || k.kind === 'other') && k.path[0] === prev.m.from && k.path.at(-1) === prev.m.to);
+      const shown = asked.flat().flatMap(p => p.marks || []).find(k => (k.kind === 'move' || k.kind === 'other') && k.path[0] === prev.m.from && k.path.at(-1) === prev.m.to);
       if (shown) say('problem draws the move', id, prev.san, '|', n.ask);
       continue;
     }
@@ -79,4 +89,4 @@ for (const l of roads) for (let i = l.c === 'w' ? 0 : 1; i < l.p.length; i += 2)
 }
 for (const k of [...Object.keys(Course.TURNS), ...Object.keys(Course.AIMS)]) if (!used.has(k)) say('unused variation name', k);
 if (process.argv.includes('--turns')) console.log([...turns].join('\n'));
-console.log({ lines, turns: turns.size, lessons: placed.length, moves, reasons: notes.size, marks, bad });
+console.log({ lines, turns: turns.size, lessons: placed.length, moves, reasons: notes.size, marks, named, bad });
