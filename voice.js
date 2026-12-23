@@ -195,11 +195,12 @@ globalThis.Voice = (() => {
 
   // Whether this device could run it at all: it needs WebGPU, and a phone with little memory would not cope.
   V.canLive = async () => {
-    if (!navigator.gpu || !window.Worker || (navigator.deviceMemory || 8) < 4) return false;
-    try { return !!(await navigator.gpu.requestAdapter()); } catch { return false; }
+    if ((navigator.deviceMemory || 8) < 4) return 'memory';
+    if (!navigator.gpu || !window.Worker) return 'browser';
+    try { return (await navigator.gpu.requestAdapter()) ? 'yes' : 'browser'; } catch { return 'browser'; }
   };
-  // Starts the natural voice. With check (the first time), it makes sure the device is fast enough: a sentence
-  // must take less time to make than to say. Resolves with the state it ends in: 'on', 'slow' or 'failed'.
+  // Starts the natural voice. With check (the first time), it notes in live.slow whether the device is slow at it:
+  // whether a sentence takes about as long to make as to say. Resolves with the state it ends in: 'on' or 'failed'.
   V.liveOn = async check => {
     if (worker) return live.state;
     unlock(); // the switch is a touch, so the player may sound later
@@ -218,7 +219,7 @@ globalThis.Voice = (() => {
         await within(make('Ready.', true, true), 60000);
         let best = Infinity;
         for (const t of TEST) { const r = await within(make(t, true, true), 30000); best = Math.min(best, r.ms / 1000 / r.secs); if (best < FAST) break; }
-        if (best >= FAST) { off('slow', `a sentence took ${best.toFixed(2)} times as long to make as to say`); forget(); return 'slow'; }
+        live.slow = best >= FAST;
       }
       live.state = 'on';
       change();

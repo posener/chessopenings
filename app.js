@@ -237,7 +237,7 @@
   const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, peek: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, used: {}, pre: [], result: '' };
   const prefs = { voice: true, speed: 1, auto: false, ...local('prefs') };
   if (![1, 1.2, 1.5].includes(prefs.speed)) prefs.speed = 1; // there was a slower speed once
-  let timer = 0, beats = [], beat = -1, only = null, canLive = false;
+  let timer = 0, beats = [], beat = -1, only = null, canLive = '';
   const line = () => LINES.get(S.id);
   const step = () => line().steps[S.at];
   const live = () => S.view < 0;
@@ -876,14 +876,13 @@
   // The natural voice switch: shown where the device could run it, with how far the download or the check has got.
   function drawLive() {
     const v = Voice.live, mb = n => Math.round(n / 1e6);
-    $('natural').hidden = !canLive && v.state === 'off';
+    $('natural').disabled = canLive !== 'yes' && v.state === 'off';
     $('natural').setAttribute('aria-checked', ['loading', 'checking', 'on'].includes(v.state));
-    $('naturalnote').textContent = {
+    $('naturalnote').textContent = v.state === 'off' && canLive === 'browser' ? 'This browser cannot run it.' : v.state === 'off' && canLive === 'memory' ? 'This device does not have enough memory for it.' : {
       off: 'Downloads about 350 MB once. Best on Wi-Fi.',
       loading: v.of > 5e7 ? `Getting it ready: ${mb(v.got)} of ${mb(v.of)} MB` : 'Getting it ready…',
       checking: 'Checking that this device is fast enough…',
-      on: 'On',
-      slow: 'This device is too slow for it, so the lessons keep the usual voice.',
+      on: v.slow ? 'On. This device is slow at it, so you may have to wait for some sentences.' : 'On',
       failed: 'It did not start on this device, so the lessons keep the usual voice.',
     }[v.state];
   }
@@ -1004,7 +1003,9 @@
     prefs.live = true;
     local('prefs', prefs);
     const end = await Voice.liveOn(true);
-    if (end === 'slow' || end === 'failed') { prefs.live = end === 'slow' ? 'slow' : false; local('prefs', prefs); }
+    prefs.slow = !!Voice.live.slow;
+    if (end === 'failed') prefs.live = false;
+    local('prefs', prefs);
     if (end === 'on' && Voice.on) Voice.say(['The natural voice is ready.'], {});
   };
   $('who').onchange = e => { Voice.choose(prefs.who = e.target.value); local('prefs', prefs); drawVoice(); };
@@ -1276,5 +1277,5 @@
   addEventListener('online', () => sync());
   Voice.connect($('slot')).catch(() => {});
   // A device that turned out too slow is not offered the natural voice again.
-  Voice.canLive().then(ok => { canLive = ok && prefs.live !== 'slow'; drawLive(); if (canLive && prefs.live === true) Voice.liveOn(false); });
+  Voice.canLive().then(ok => { canLive = ok; Voice.live.slow = !!prefs.slow; drawLive(); if (ok === 'yes' && prefs.live === true) Voice.liveOn(false); });
 }
