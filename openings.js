@@ -326,7 +326,7 @@ globalThis.OPENINGS = [
         Nc6 {<The d4 pawn:!d4> is a target. | The knight <attacks d4:c6!d4>.}
         c3 {<d4 is attacked:c6!d4>. | <A pawn protects it:c3+d4>, which leaves the pieces free for other jobs.}
         Nf6 {Develop, and keep an eye on <the centre:@d4,@e4,@d5,@e5>. | The knight <covers e4:f6+e4>.}
-        Bf4 {Before playing <e3:@e3> or Nd2, let <the c1 bishop:@c1> out. | From f4 it <controls e5:f4+e5>.}
+        Bf4 {<Nd2:b1-d2> would shut in <the c1 bishop:@c1>. What should go first? | From f4 it <controls e5:f4+e5>.}
         Bg4 {<f5 is covered:d3+f5>. Where else can <the c8 bishop:@c8> be active? | On g4 it <attacks the queen:g4!d1>.}
         Qb3 {<The queen is attacked:g4!d1>. And since <the bishop:@g4> left <c8:@c8>, <b7 has no protector:!b7>. | The queen moves out of the way and <attacks b7 and d5 at once:b3!b7,b3!d5>.}
         Qd7 {<b7 and d5 are both attacked:b3!b7,b3!d5>. One move must hold both. | The queen <protects b7, d5 and g4:d7+b7,d7+d5,d7+g4>.}
