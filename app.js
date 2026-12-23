@@ -723,7 +723,7 @@
   }
   const marksOf = e => beats[e.dataset.b]?.parts[e.dataset.p]?.marks;
 
-  const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500v4h4M10.500 9.300v5.400L15 12z"/></svg></button>';
+  const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.750 9.750 0 0 0-6.740 2.740L3 8M3 3v5h5"/><path d="M10.800 9.400v6l4.900-3z" fill="currentColor" stroke-width="1.200"/></svg></button>';
   const FORK = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14C12 9 6 10 6 4M12 14c0-5 6-4 6-10M3.500 6.500L6 4l2.500 2.500M15.500 6.500L18 4l2.500 2.500"/></svg>';
   const MAP = $('tomap').querySelector('svg').outerHTML; // every My journey button carries the menu's map icon
   // Whose moves a lesson plays: a white pawn, a black pawn, or half of each. Used wherever a lesson is named by its side.
