@@ -235,7 +235,7 @@
   // pre: the premoves waiting for their turn, in order: {from, to}.
   // peek: the missed move whose position is on show, -1 for none. Only on the end screen and with the record at the start.
   const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, peek: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, used: {}, pre: [], result: '' };
-  const prefs = { voice: true, speed: 1, ...local('prefs') };
+  const prefs = { voice: true, speed: 1, auto: false, ...local('prefs') };
   let timer = 0, beats = [], beat = -1, only = null, canLive = false;
   const line = () => LINES.get(S.id);
   const step = () => line().steps[S.at];
@@ -258,8 +258,10 @@
   function begin() {
     S.phase = mine() ? 'ask' : 'wait';
     show();
-    if (S.phase === 'wait') timer = setTimeout(theirs, 500);
+    if (S.phase === 'wait') reply(500);
   }
+  // The other side's move waits for Next. Auto play makes it come by itself, and so does the result after the last move.
+  function reply(ms) { if (prefs.auto || !step()) timer = setTimeout(theirs, ms); }
   function advance(phase, quick) {
     const m = step().m;
     Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, hints: 0, sel: -1, msg: null, phase });
@@ -342,7 +344,7 @@
   // The main button, and what the voice does by itself when a part is finished.
   function next() {
     clearTimeout(timer);
-    if (!live() || S.peek >= 0) return look(S.peek >= 0 && S.phase !== 'end' ? Infinity : shown() + 1);
+    if (!live() || S.peek >= 0) return look(S.peek >= 0 && S.phase !== 'end' ? Infinity : shown() + 1, true);
     if (S.phase === 'intro') return begin();
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
@@ -359,17 +361,18 @@
     const skip = S.mode === 'drill' || (known.has(line().side + step().k) && !prog.get(S.id)?.told);
     if (owns(line(), line().steps[S.at + 1])) return advance('ask', quick); // both sides: the reply is yours too
     advance(skip ? 'wait' : 'why', quick);
-    if (skip) timer = setTimeout(theirs, 650);
+    if (skip) reply(650);
   }
   function attempt(from, to, quick) {
     const x = step();
     if (!mine()) return;
+    clearTimeout(timer); // auto play must not move on under a move just made
     S.sel = -1;
     S.pre = [];
     if (S.phase !== 'ask') S.phase = 'ask';
     if (x.m.from === from && x.m.to === to) return played(quick);
     const s = stateAt(S.at), tried = R.legal(s).find(m => m.from === from && m.to === to);
-    if (!tried) return draw();
+    if (!tried) { draw(); return onward(1000); }
     const san = R.san(s, tried), path = x.path.slice(0, x.path.lastIndexOf(' ') + 1) + san, words = L.words(tried, san);
     const same = [...LINES.values()].filter(l => l.steps[S.at]?.path === path), twin = same.find(l => l.side === x.by), loss = punish(s, tried);
     if (S.mode === 'drill') {
@@ -628,20 +631,34 @@
     draw(moved);
     narrate();
   }
-  // Reads the current part. In a lesson the voice also moves on by itself.
+  // Auto play in a lesson: presses Next once the current part was read, up to the plan at the end. It stops after a
+  // wrong move, and waits while a piece is picked up.
+  function onward(ms) {
+    if (!prefs.auto || S.mode !== 'learn' || !live() || S.peek >= 0 || S.msg || !['intro', 'ask', 'why', 'opp'].includes(S.phase)) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => (drag || S.sel >= 0 ? onward(1000) : next()), ms);
+  }
+  function setAuto() {
+    prefs.auto = !prefs.auto;
+    local('prefs', prefs);
+    drawAuto();
+    if (S.phase === 'wait') { if (step()) { clearTimeout(timer); if (live() && S.peek < 0) reply(300); } }
+    else if (S.mode === 'learn') prefs.auto ? beat < 0 && onward(300) : clearTimeout(timer);
+  }
+  // Reads the current part.
   function narrate(asked, all) {
     if (onHome()) return Voice.stop();
     const t = script(), from = t.speak || all ? 0 : t.from || 0, list = (t.speak || beats).slice(from);
-    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) return Voice.stop();
+    const reading = 1200 + 60 * beats.map(b => b.say).join(' ').length; // about the time it takes to read it
+    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); return onward(reading); }
     if (!Voice.touched && !asked) return;
-    const here = JSON.stringify([S.id, S.at, S.phase, S.view]);
     Voice.say(list.map(b => b.say), {
       line: i => { beat = t.speak ? -1 : i + from; drawBeat(); },
-      fail: () => { beat = -1; drawBeat(); },
+      fail: () => { beat = -1; drawBeat(); onward(reading); },
       done: () => {
         beat = -1;
         drawBeat();
-        if (Voice.on && live() && ((S.mode === 'learn' && ['intro', 'why', 'opp'].includes(S.phase))) && here === JSON.stringify([S.id, S.at, S.phase, S.view])) timer = setTimeout(next, 450);
+        onward(450);
       },
     });
     Voice.warm(ahead());
@@ -773,6 +790,7 @@
     $('main').disabled = live() && S.phase === 'ask' && S.mode === 'drill';
     // Hints are for practice only.
     const asking = live() && S.phase === 'ask' && mine(), total = asking ? hints().length : 0;
+    drawAuto();
     $('hint').hidden = S.mode !== 'drill';
     $('hint').disabled = !asking;
     $('hint').setAttribute('aria-pressed', asking && S.hints > 0);
@@ -810,6 +828,13 @@
         const tile = again ? LOOP : state === 'done' ? `${runs}×` : k + 1;
         return `<li class="${state}${turn}${p?.won ? ' past' : ''}" style="grid-row:${row + 1};grid-column:${row % 2 ? cols - at : at + 1}"><button data-id="${esc(id)}" aria-label="${esc(text)}, ${role(l)}. ${again ? 'Go back here. ' : note ? note + '. ' : ''}${said}."><span class="tile">${tile}${runs && state !== 'done' ? `<i class="runs">${runs}×</i>` : ''}${badge(l.side)}</span><b>${esc(text)}</b>${note ? `<small>${note}</small>` : ''}</button></li>`;
       }).join('')}</ol>`;
+  }
+  function drawAuto() {
+    const b = $('auto'), t = prefs.auto ? 'Stop auto play' : 'Auto play';
+    b.disabled = both(line()); // you play every move there
+    b.setAttribute('aria-pressed', prefs.auto && !b.disabled);
+    b.title = t;
+    b.querySelector('path').setAttribute('d', prefs.auto && !b.disabled ? 'M8.500 6v12M15.500 6v12' : 'M8 5.500v13l10.500-6.500z');
   }
   function drawVoice(sound) {
     $('voice').hidden = Voice.drawn;
@@ -939,7 +964,8 @@
   // Back and forward stop at every move, the other side's too. The lesson's own screen stands for the
   // last move only while it explains that move; otherwise that move gets a step of its own.
   const top = () => (S.at && !['why', 'opp'].includes(S.phase) ? S.at + 1 : S.at);
-  const look = n => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait') return theirs(); show(); };
+  // Going forward to where the line is also brings the other side's move, if that is what comes next.
+  const look = (n, on) => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait' && (on || prefs.auto || !step())) return theirs(); show(); };
   $('prev').onclick = () => look(S.peek >= 0 && S.phase !== 'end' ? Infinity : (live() && S.peek < 0 ? top() : shown()) - 1);
   $('main').onclick = next;
   // Left and right do what Back and Forward do, but never leave a finished line: a held key would start the next one.
@@ -951,6 +977,7 @@
     b.click();
   });
   $('hint').onclick = hint;
+  $('auto').onclick = setAuto;
   $('voice').onclick = () => { if (!Voice.ready) return; Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); drawVoice(); if (!Voice.on) { Voice.stop(); beat = -1; drawBeat(); } };
   $('natural').onclick = async () => {
     if (['loading', 'checking', 'on'].includes(Voice.live.state)) { prefs.live = false; local('prefs', prefs); return Voice.liveOff(); }
@@ -977,7 +1004,7 @@
       S.sel = -1;
       S.pre = [];
       S.peek = S.peek === +miss ? -1 : +miss;
-      if (S.peek < 0 && S.phase === 'wait') return theirs();
+      if (S.peek < 0 && S.phase === 'wait' && prefs.auto) return theirs();
       draw();
       c.scrollTop = top;
       return $('coach').querySelector(`[data-miss="${miss}"]`).focus({ preventScroll: true });
@@ -1047,7 +1074,7 @@
     if (!Array.isArray(S.pre)) S.pre = [];
     showLesson();
     draw();
-    if (S.phase === 'wait') timer = setTimeout(theirs, 600);
+    if (S.phase === 'wait') reply(600);
     else if (S.pre.length) timer = setTimeout(playPre, 600);
   }
   // An address opened without its run, from a link or a bookmark. Practice starts at the first move, since a run
@@ -1099,7 +1126,7 @@
   $('signout').onclick = signOut;
   $('gsignin').onclick = goSignIn;
   const outside = (e, d) => { const b = d.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
-  const resume = () => { if (away) return void (away = false); if (live() && S.phase === 'wait') timer = setTimeout(theirs, 500); else narrate(); };
+  const resume = () => { if (away) return void (away = false); if (live() && S.phase === 'wait') reply(500); else if (S.pre.length) timer = setTimeout(playPre, 500); else narrate(); };
   side.onclick = e => { if (e.target.closest('[data-close]') || outside(e, side)) side.close(); };
   side.addEventListener('close', resume);
   // The opening list and the instructions open from the menu, over the board.
