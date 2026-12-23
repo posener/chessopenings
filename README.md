@@ -10,7 +10,7 @@ Learn chess openings by understanding them, not by memorising them.
 - Lines you practice without a mistake come back after 1, 3, 7, 16, 35 and 90 days.
 - Every position opens on Lichess for analysis.
 
-Progress is kept in your browser. Sign in with Google (in the menu) to sync it across your devices: the small sync server in `sync/` is a Cloudflare Worker with a D1 database, and it stores only Google's account number and your lesson records. Reading aloud uses your device's own voice. On devices with WebGPU, the menu also offers a natural voice (Kokoro), which runs on the device after a one-time download of about 350 MB, if the device turns out fast enough.
+Progress is kept in your browser. Sign in with Google (in the menu) to sync it across your devices: the small sync server in `sync/` is a Cloudflare Worker with a D1 database, and it stores only Google's account number and your lesson records. Reading aloud uses your device's own voice.
 
 ## Install it on your phone
 
@@ -19,4 +19,4 @@ It installs as an app: it opens full screen from your home screen and works offl
 - **Android (Chrome):** open the menu (the ☰ button above the board) and tap **Install as an app**. Or use Chrome's menu, **Add to Home screen**.
 - **iPhone and iPad:** in Safari, tap **Share**, then **Add to Home Screen**.
 
-It is plain HTML, CSS and JavaScript with no build step. The only library, for the natural voice, loads only when that voice is switched on. `node check.js` checks the rules engine, every line and every arrow drawn in the lessons.
+It is plain HTML, CSS and JavaScript with no build step. `node check.js` checks the rules engine, every line and every arrow drawn in the lessons.
