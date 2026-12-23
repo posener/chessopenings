@@ -127,7 +127,7 @@ globalThis.Voice = (() => {
   // ---------- the natural voice, made on this device ----------
   // The worker makes one sentence at a time: first what is being said, then what will most likely be said next.
   // Each sentence is kept, at its speed, so going back and hearing it again is instant.
-  const live = { state: 'off', got: 0, of: 0, error: '' }, FAST = 0.8, KEEP = 80;
+  const live = { state: 'off', got: 0, of: 0, error: '' }, FAST = 0.8, KEEP = 320; // sentences: more than a whole lesson
   const TEST = ['The knight comes out and guards the centre.', 'Black answers in the centre, and the bishop can come out.'];
   const asks = new Map(), made = new Map(); // job -> what waits for it; words at a speed -> {id, p, url}
   let worker = null, ids = 0, now = -1, loaded = null;
@@ -234,9 +234,11 @@ globalThis.Voice = (() => {
   // Makes in advance what will most likely be said next.
   V.warm = texts => {
     if (live.state !== 'on') return;
-    const list = texts.flatMap(pieces), want = new Set(list.map(t => rate + ' ' + t));
+    // Never more than is kept, or the first would be thrown out to make the last.
+    const list = [...new Set(texts.flatMap(pieces))].slice(0, KEEP - 60), want = new Set(list.map(t => rate + ' ' + t));
     drop(a => !a.soon && !want.has(a.key));
     list.forEach(t => make(t, false));
+    worker.postMessage({ order: list.map(t => made.get(rate + ' ' + t)?.id).filter(Boolean) });
   };
 
   function live_(texts, h, mine) {

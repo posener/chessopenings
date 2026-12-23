@@ -1,6 +1,6 @@
 // The natural voice, made on this device: Kokoro (82 million parameters) on the graphics chip, in a worker
 // so the board stays smooth while it works. The model is downloaded once and kept in the browser's file storage.
-// In:  {load: true} | {make: {id, text, speed, soon}} | {hurry: id} | {drop: [ids]}
+// In:  {load: true} | {make: {id, text, speed, soon}} | {hurry: id} | {order: [ids]} | {drop: [ids]}
 // Out: {got, of} while the model arrives | {loaded: true} | {start: id} | {id, wav, secs, ms} | {id, error} | {error}
 const LIB = 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm', HUB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm', MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX', VOICE = 'af_heart';
 
@@ -54,6 +54,11 @@ onmessage = ({ data: d }) => {
   if (d.hurry !== undefined) {
     const k = jobs.findIndex(j => j.id === d.hurry);
     if (k >= 0) { const [j] = jobs.splice(k, 1), at = jobs.findIndex(x => !x.soon); j.soon = true; at < 0 ? jobs.push(j) : jobs.splice(at, 0, j); }
+  }
+  if (d.order) {
+    // Made in advance: the nearest first, wherever the lesson has moved to.
+    const at = new Map(d.order.map((id, k) => [id, k])), rank = j => (j.soon ? -1 : at.get(j.id) ?? Infinity);
+    jobs.sort((a, b) => rank(a) - rank(b) || 0);
   }
   if (d.drop) jobs = jobs.filter(j => !d.drop.includes(j.id));
 };

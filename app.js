@@ -416,8 +416,8 @@
   }
   // The hint button gives one more hint each time: what their last move did, what the position asks for,
   // which piece to move, and where. The last two give the move away, so they count as a miss.
-  function hints() {
-    const l = line(), x = step(), last = l.steps[S.at - 1], n = noteOf(x), out = [];
+  function hints(l = line(), i = S.at) {
+    const x = l.steps[i], last = l.steps[i - 1], n = noteOf(x), out = [];
     const why = last && last.by !== x.by ? noteOf(last).why : '';
     if (why) out.push({ beats: [sayOnly(`${colour(last.by)} played ${last.words.toLowerCase()}.`), ...fromText(why)] });
     if (n.ask) out.push({ beats: fromText(n.ask) });
@@ -517,10 +517,11 @@
     ].filter(Boolean);
     return `<dl class="rec">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v.html || esc(v)}</dd>`).join('')}</dl>`;
   }
+  const LEARNT = { title: 'Now practice it', why: 'You have heard why each move is played. Now play the line yourself, with no help. Finding the moves on your own is what makes them stick.' };
   // What to do next, and why. `done` means right after a lesson, when its result counts too.
   function advice(done) {
     const l = line();
-    if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now practice it', why: 'You have heard why each move is played. Now play the line yourself, with no help. Finding the moves on your own is what makes them stick.', go: 'Practice' };
+    if (done && S.mode === 'learn') return { l, mode: 'drill', ...LEARNT, go: 'Practice' };
     // After a run with mistakes the screen offers both, with no words: this picks the highlighted one, which Forward follows.
     if (done && S.slips) return S.slips > 2 || often(l) ? { l: lessonOf(l), mode: 'learn', now: true } : { l, mode: 'drill', now: true };
     const found = done ? new Set(l.steps.filter(x => owns(l, x)).map(x => x.k)) : null;
@@ -651,8 +652,8 @@
     if (onHome()) return Voice.stop();
     const t = script(), from = t.speak || all ? 0 : t.from || 0, list = (t.speak || beats).slice(from);
     const reading = 1200 + 60 * beats.map(b => b.say).join(' ').length; // about the time it takes to read it
-    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); return onward(reading); }
-    if (!Voice.touched && !asked) return;
+    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); prepare(); return onward(reading); }
+    if (!Voice.touched && !asked) return prepare();
     Voice.say(list.map(b => b.say), {
       line: i => { beat = t.speak ? -1 : i + from; drawBeat(); },
       fail: () => { beat = -1; drawBeat(); onward(reading); },
@@ -662,20 +663,38 @@
         onward(450);
       },
     });
-    Voice.warm(ahead());
+    prepare();
   }
-  // What a lesson will most likely say next, so the natural voice can make it in advance.
-  function ahead() {
-    const l = line();
-    if (S.mode !== 'learn' || !live() || !['intro', 'ask', 'why', 'opp', 'wait'].includes(S.phase)) return [];
-    const they = colour(other(l.side)), out = [];
-    for (const i of [S.at, S.at + 1]) {
-      const v = l.steps[i];
-      if (!v) { out.push(...fromText(l.plan)); break; }
+  // Everything a lesson can say, in the order it comes, so the natural voice can make it all in the background.
+  function talk(l, mode) {
+    const they = colour(other(l.side)), said = (v, verb) => sayOnly(`${they} ${verb} ${v.words.toLowerCase()}.`), steps = l.steps.map(() => []), rest = [];
+    if (mode === 'learn') l.steps.forEach((v, i) => {
       const n = noteOf(v);
-      out.push(...(v.by === l.side ? [...fromText(n.ask), sayOnly(`So, ${v.words.toLowerCase()}.`)] : [sayOnly(`${they} plays ${v.words.toLowerCase()}.`)]), ...fromText(n.why), ...(fork(l, i) || []));
+      steps[i].push(...(owns(l, v) ? [...fromText(n.ask), sayOnly(`So, ${v.words.toLowerCase()}.`)] : [said(v, 'plays')]), ...fromText(n.why), ...(fork(l, i) || []));
+    });
+    if (mode === 'learn') rest.push(...fromText(l.plan), sayOnly(`${LEARNT.title}.`), ...fromText(LEARNT.why), ...[...MEH, ...LOSS].map(sayOnly));
+    // Practice, which also follows Learn: the other side's moves, the answers to a wrong move, and the hints.
+    if (!both(l)) l.steps.forEach((v, i) => { if (!owns(l, v)) (mode === 'learn' ? rest : steps[i]).push(said(v, 'played')); });
+    rest.push(...NOPE.flatMap(t => [`${t} Tap Hint for help.`, t]).map(sayOnly), ...TWIN.map(sayOnly), sayOnly('You found every move.'));
+    l.steps.forEach((v, i) => { if (owns(l, v)) rest.push(...hints(l, i).flatMap(h => h.beats)); });
+    const say = list => list.map(b => b.say);
+    return { idea: mode === 'learn' ? say(fromText(l.idea)) : [], steps: steps.map(say), rest: say(rest) };
+  }
+  // Has the natural voice make what comes next: the rest of this lesson first, then what is behind. At the end of a
+  // lesson, and on the journey, that is the lesson it suggests; the journey adds the first words of every other lesson.
+  let talked = {};
+  function prepare() {
+    if (!Voice.on || Voice.live.state !== 'on') return;
+    const list = (l, mode, at) => {
+      const key = l.id + mode, t = talked[key] ||= talk(l, mode);
+      return [...(at ? [] : t.idea), ...t.steps.slice(Math.max(0, at - 1)).flat(), ...t.rest, ...(at ? t.idea : []), ...t.steps.slice(0, Math.max(0, at - 1)).flat()];
+    };
+    if (onHome() || S.phase === 'advice') {
+      const a = advice(), all = list(a.l, a.mode, 0);
+      return Voice.warm([...all.slice(0, 12), ...[...LINES.values()].flatMap(l => fromText(l.idea).map(b => b.say)), ...all.slice(12)]);
     }
-    return out.map(b => b.say);
+    const next = S.phase === 'end' ? advice(true) : null;
+    Voice.warm([...list(line(), S.mode, Math.max(0, shown())), ...(next && next.l !== line() ? list(next.l, next.mode, 0) : [])]);
   }
 
   // ---------- drawing ----------
@@ -979,7 +998,7 @@
   });
   $('hint').onclick = hint;
   $('auto').onclick = setAuto;
-  $('voice').onclick = () => { if (!Voice.ready) return; Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); drawVoice(); if (!Voice.on) { Voice.stop(); beat = -1; drawBeat(); } };
+  $('voice').onclick = () => { if (!Voice.ready) return; Voice.on = prefs.voice = !Voice.on; local('prefs', prefs); drawVoice(); if (!Voice.on) { Voice.stop(); beat = -1; drawBeat(); } else prepare(); };
   $('natural').onclick = async () => {
     if (['loading', 'checking', 'on'].includes(Voice.live.state)) { prefs.live = false; local('prefs', prefs); return Voice.liveOff(); }
     prefs.live = true;
@@ -989,7 +1008,7 @@
     if (end === 'on' && Voice.on) Voice.say(['The natural voice is ready.'], {});
   };
   $('who').onchange = e => { Voice.choose(prefs.who = e.target.value); local('prefs', prefs); drawVoice(); };
-  $('speed').onchange = e => { prefs.speed = +e.target.value; local('prefs', prefs); Voice.speed(prefs.speed); };
+  $('speed').onchange = e => { prefs.speed = +e.target.value; local('prefs', prefs); Voice.speed(prefs.speed); prepare(); };
   $('coach').onclick = e => {
     const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
     if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
@@ -1043,6 +1062,7 @@
     $('tomap').hidden = true;
     placeMenu();
     drawMap();
+    prepare();
     scrollTo(0, 0);
   }
   function showLesson() {
@@ -1161,7 +1181,7 @@
     Voice.on = prefs.voice;
     Voice.choose(prefs.who || '');
     Voice.speed(prefs.speed);
-    Voice.onChange(drawVoice);
+    Voice.onChange(() => { drawVoice(); prepare(); });
     Voice.onLive(drawLive);
     if (was?.form) ['find'].forEach((i, k) => { $(i).value = was.form[k] ?? ''; });
     const from = [was, history.state].find(x => fits(x?.S)), place = new URLSearchParams(location.search);
