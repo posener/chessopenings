@@ -25,12 +25,12 @@ globalThis.OPENINGS = [
         Bc4 {Find Black's weakest point. <Only the king protects f7:e8+f7>. | The bishop <aims at f7:c4!f7> and <keeps an eye on d5:c4+d5>, so Black cannot easily free the centre. White is also ready to <castle:e1-g1>.}
         Bc5 {White has the same weak point: <only the king protects f2:e1+f2>. | The bishop <aims at f2:c5!f2> and <makes d4 harder to play:c5+d4>.}
         c3 {White wants a pawn on d4, but <Black covers that square three times:c5+d4,c6+d4,e5+d4>. Prepare it first. | The pawn <supports d4:c3+d4>. If White later <plays d4:d2-d4> and <Black takes:e5~d4>, then <cxd4:c3~d4> keeps a full <centre:@d4,@e4,@d5,@e5>. The bishop also gets <a retreat square on c2:c4-b3-c2>.}
-        Nf6 {White just spent a move on <a pawn:@c3>. Develop, and make it a threat. | The knight <attacks e4:f6!e4>, and <nothing protects that pawn:!e4>. White's <push to d4:d2-d4> has to wait.}
+        Nf6 {White just spent a move on <a pawn:@c3>. Develop, and make it a threat. | The knight <attacks e4:f6!e4>, and <nothing protects that pawn:!e4>. So <5.d4:d2-d4> is not ready yet: after <5...exd4:e5~d4>, <6.cxd4:c3~d4> <Bb4+:c5-b4> is check, and e4 is still loose.}
         d3 {<e4 is attacked and loose:f6!e4>. Protect it without blocking any piece. | The pawn <protects e4:d3+e4> and opens the way for <the other bishop:c1-g5>. <The push to d4:d3-d4> can still come later. This slow build-up is why the line is called the very quiet game.}
         d6 {Black wants a firm <centre:@d4,@e4,@d5,@e5>, and <one bishop is still shut in:@c8>. | The pawn <protects e5:d6+e5> and <the c5 bishop:d6+c5>, and opens the way for <the c8 bishop:c8-g4>.}
         O-O {<The centre:@d4,@e4,@d5,@e5> may open soon, and <the white king:@e1> is still in the middle. | <The king hides behind three pawns:@g1,@f2,@g2,@h2>, and <the rook:f1-e1> can now join the centre.}
         O-O {Black has the same worry: <the king:@e8> is still in the middle. | The king is tucked away, and f7 now has <two protectors:f8+f7,g8+f7> instead of one.}
-        Re1 {White still wants <d4:@d4>. But the moment <the d3 pawn:@d3> moves, <e4:@e4> loses its protector. | The rook <protects e4 from behind:e1+e4>. Now <pushing to d4:d3-d4> is a real threat.}
+        Re1 {White still wants <d4:@d4>. But the moment <the d3 pawn:@d3> moves, <e4:@e4> loses its protector. | The rook <protects e4 from behind:e1+e4>. Now White threatens <8.d4:d3-d4>, which attacks <the c5 bishop:@c5>.}
         a6 {When White pushes <to d4:d3-d4>, <the c5 bishop:@c5> will be attacked. It needs a safe square to retreat to. | The pawn clears a7, so the bishop can <retreat there and stay on the same diagonal:c5-a7>. It also <keeps White's bishop out of b5:a6+b5>.}
         Bb3 {Black can gain time against <the c4 bishop:@c4> with <the knight:c6-a5> or <the b-pawn:b7-b5>. | The bishop retreats before it is attacked and still <looks at f7:b3!f7>. If <a knight comes after it:c6-a5>, it simply <slides to c2:b3-c2>.}
         Ba7 {Pushing <to d4:d3-d4> would hit <the bishop:@c5>. Move it before that happens. | White's pawns cannot reach it on a7, and it still <points at f2:a7!f2>.}
@@ -39,7 +39,7 @@ globalThis.OPENINGS = [
       { name: 'Two Knights: the f7 attack', key: { w: 'it-knights', b: 'it-knights~b' },
         moves: `e4 e5 Nf3 Nc6 Bc4 Nf6 {Black does not have to copy White. <The e4 pawn:!e4> has no protector. | The knight <attacks e4:f6!e4>. The cost: it blocks <the queen's line to g5:d8~g5>, so White's knight can jump there.}
         Ng5 {<f7 is attacked once:c4!f7> and <only the king protects it:e8+f7>. What if a second piece joins in? | Now <two pieces attack f7:c4!f7,g5!f7> and <only one protects it:e8+f7>. Moving the same piece twice this early is usually wrong, but here it creates a real threat.}
-        d5 {<f7 is attacked twice:c4!f7,g5!f7>. Protecting it with <the queen:@d8> would be clumsy, so cut one of the lines instead. | The pawn <stands in the bishop's way:@d5> and <attacks it:d5!c4>. It also frees <the c8 bishop:c8-g4>.}
+        d5 {<f7 is attacked twice:c4!f7,g5!f7>. Protecting it with <4...Qe7:d8-e7> is not enough: <5.Bxf7+:c4-f7> wins the pawn with check. Cut one of the lines instead. | The pawn <stands in the bishop's way:@d5> and <attacks it:d5!c4>. It also frees <the c8 bishop:c8-g4>.}
         exd5 {<The d5 pawn:@d5> blocks the bishop and <attacks it:d5!c4>. Remove it. | White is a pawn up. But the pawn now <blocks White's own bishop:@d5>, and Black gets a moment to act.}
         Na5 {Taking back with <5...Nxd5:f6-d5> looks natural, but <6.Nxf7:g5-f7> <Kxf7:e8~f7> drags the king into the open. Black has a stronger move. | The knight <attacks the bishop:a5!c4>. A knight on the edge is usually badly placed, but here it gains time by chasing the bishop.}
         Bb5+ {<The bishop is attacked:a5!c4>. Move it so that Black loses time too. | It is <check:b5!e8>, so Black has to deal with it first. White keeps pace.}
@@ -50,15 +50,15 @@ globalThis.OPENINGS = [
         h6 {<White's knight on g5:@g5> stands alone on the edge of Black's camp. | The pawn <attacks it:h6!g5>. Every time White moves the same piece again, Black catches up a little more.}
         Nf3 {<The knight is attacked:h6!g5>. Where is it useful? | Back on f3 it <attacks the e5 pawn:f3!e5>.}
         e4 {<The e5 pawn is attacked:f3!e5>. <A pawn:@e5> can step forward instead of being protected. | It dodges and <hits the knight:e4!f3>. Defending by attacking is the main idea of this line. It also grabs space next to <White's king:@e1>.}
-        Ne5 {<The knight is hit once more:e4!f3>. Retreating would give Black the initiative. | It jumps into the centre and <attacks c6 and f7:e5!c6,e5!f7>. <Black's own knight:@f6> blocks <the f-pawn:@f7>, so no pawn can chase it away.}`,
+        Ne5 {<The knight is hit once more:e4!f3>. Retreating would give Black the initiative. | It jumps into the centre and <attacks c6 and f7:e5!c6,e5!f7>. <Black's own knight:@f6> blocks <the f-pawn:@f7>, so that pawn cannot chase it away.}`,
         plan: { w: 'White is a pawn up. Hold the centre <with d4:d2-d4>, <castle:e1-g1>, and trade pieces: the fewer pieces on the board, the more the extra pawn counts.', b: 'Black\'s pieces are out faster, and that is worth the pawn. Hit the knight <with Bd6:f8-d6>, <castle:e8~g8>, and aim everything at White\'s king.' } },
       { name: 'Fried Liver: punishing 5...Nxd5', key: { w: 'it-liver' },
         moves: `e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 {Black wants <the pawn on d5:!d5> back. | It looks natural, but it is a mistake. The knight now stands <where the bishop attacks it:c4!d5>, and <f7 is still weak:g5!f7>. White has a strong reply.}
         Nxf7 {<f7 is attacked:g5!f7> and <only the king protects it:e8+f7>. What if <the king:@e8> is forced to take there? | The knight <forks queen and rook:f7!d8,f7!h8>. Black more or less has to <take it with the king:e8-f7>, which is exactly what White wants.}
         Kxf7 {<Queen and rook are both attacked:f7!d8,f7!h8>, so the knight must go. | Black <wins a knight:@f7>. But the king has left its shelter, and <only the d5 knight blocks the bishop's line to it:c4^f7>.}
         Qf3+ {<The knight on d5:@d5> is all that stands <between bishop and king:c4^f7>. Attack it with check. | The queen gives <check:f3!f7> and <hits the knight a second time:f3!d5,c4!d5>.}
-        Ke6 {The king is in <check:f3!f7>, and <the knight is attacked twice:f3!d5,c4!d5>. Anything passive loses it. | The king marches forward because it has to <protect the knight:e6+d5>.}
-        Nc3 {<The d5 knight:@d5> <cannot move:c4^e6>, because the bishop would then hit the king. A pinned piece is easy to attack. | Count on d5: <three attackers:c3!d5,c4!d5,f3!d5> against <two protectors:e6+d5,d8+d5>. White wins the count.}`,
+        Ke6 {The king is in <check:f3!f7>, and <the knight is attacked twice:f3!d5,c4!d5>. If the king steps back <with 7...Ke8:f7-e8>, <8.Bxd5:c4-d5> wins the knight. | The king marches forward because it has to <protect the knight:e6+d5>.}
+        Nc3 {<The d5 knight:@d5> <cannot move:c4^e6>, because the bishop would then hit the king. A pinned piece is easy to attack. | Count on d5: <three attackers:c3!d5,c4!d5,f3!d5> against <two protectors:e6+d5,d8+d5>. So White threatens to win the knight <with 9.Bxd5+:c4-d5>.}`,
         plan: { w: 'No need to rush. Open the centre <with d4:d2-d4>, <castle:e1-g1>, and bring a rook to the e-file <where the king stands:@e6>.' } },
       { name: 'Traxler: meeting 4...Bc5', key: { w: 'it-traxler' },
         moves: `e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 Bc5 {<f7 is attacked twice:c4!f7,g5!f7>. Black can block, or ignore it and hit back. | Black lets <f7:@f7> go and <aims at f2:c5!f2>. If <5.Nxf7:g5-f7>, Black answers <5...Bxf2+:c5-f2>. It is risky for both sides.}
@@ -95,22 +95,22 @@ globalThis.OPENINGS = [
         plan: { w: 'Open the centre <with d4:d2-d4>, then walk <the b1 knight:b1~d2~f1~g3> round to the kingside.', b: 'Back up e5 with <the queen on c7:d8-c7>, keep <the grip on d4:c5+d4,e5+d4>, and use the extra space on the queenside.' } },
       { name: 'Scotch', key: { w: 'e5-scotch~w', b: 'e5-scotch' },
         moves: `e4 e5 Nf3 Nc6 d4 {White can open <the centre:@d4,@e4,@d5,@e5> right away. | The pawn <attacks e5:d4!e5> and frees <the bishop:c1-g5>.}
-        exd4 {<e5 is attacked twice:d4!e5,f3!e5> and <protected once:c6+e5>. | Black takes before being taken. White will take back, so nobody stays a pawn up for long.}
+        exd4 {<e5 is attacked twice:d4!e5,f3!e5> and <protected once:c6+e5>. White threatens to win it <with 4.dxe5:d4-e5>. | Black takes before being taken. White will take back, so nobody stays a pawn up for long.}
         Nxd4 {White gave up <a pawn:@d4> for a moment. Take back with a piece that likes <the centre:@d4,@e4,@d5,@e5>. | The knight <controls b5 and f5:d4+b5,d4+f5>. White now has <the only pawn in the centre:@e4>, which is the point of this opening.}
         Bc5 {<The d4 knight:@d4> has <only the queen behind it:d1+d4>. Add pressure while developing. | Now <two pieces attack it:c5!d4,c6!d4>. It develops with a threat.}
-        Be3 {<The knight is attacked twice:c5!d4,c6!d4> and <protected once:d1+d4>. | A <second protector:e3+d4>. The two bishops now <face each other through the knight:e3^c5>, so both sides must watch for tactics on that line.}
-        Qf6 {<d4:@d4> is balanced, two against two. Can Black add one more? | A <third attacker:f6!d4,c5!d4,c6!d4>. The queen also <protects the c6 knight:f6+c6>. An early queen move is usually wrong, but this one makes a threat.}
+        Be3 {<The knight is attacked twice:c5!d4,c6!d4> and <protected once:d1+d4>. | A <second protector:e3+d4>. It also makes a threat: <6.Nxc6:d4-c6> <bxc6:b7~c6>, and <7.Bxc5:e3~c5> wins a bishop.}
+        Qf6 {<d4:@d4> is balanced, two against two. Can Black add one more? | A <third attacker:f6!d4,c5!d4,c6!d4>. The queen also <protects the c6 knight:f6+c6>. An early queen move is usually wrong, but this one makes a threat: <6...Bxd4:c5-d4>, <7.Bxd4:e3~d4> <Nxd4:c6-d4> wins a piece.}
         c3 {<Three pieces attack d4:f6!d4,c5!d4,c6!d4>, and only two protect it. | The pawn is the <third protector:c3+d4,e3+d4,d1+d4>. Three against three: balanced again. It also keeps <Black's knight out of b4:c3+b4>.}
         Nge7 {The queen took <the knight's usual square, f6:g8~f6>. It still has to come out somewhere. | From e7 it <backs up the other knight:e7+c6> and lets Black <castle:e8-g8>.}
         Bc4 {White's <d4:@d4> is holding. Now <the f1 bishop:@f1> and <the king:@e1> need attention. | The bishop <aims at f7:c4!f7>, and White can <castle:e1-g1>.}
         Ne5 {<The bishop on c4:!c4> has no protector. | The knight <attacks it:e5!c4> from a strong central square, and <the queen protects the knight:f6+e5>.}
         Be2 {<The bishop is attacked:e5!c4>. Where does it help <the king:@e1>? | It <covers f3 and g4:e2+f3,e2+g4>, two squares <the knight:@e5> had its eye on. White will <castle:e1-g1> next.}
         Qg6 {White is about to <castle:e1-g1>. Find a target first. | The queen <attacks e4 and g2 together:g6!e4,g6!g2>. White has to deal with it.}`,
-        plan: { w: '<Castle:e1-g1>, even if <e4:g6!e4> falls. A queen that takes pawns early can be chased, and the time gained is worth more than the pawn.', b: '<Castle:e8-g8> first and support the knight <with d6:d7-d6>. Grabbing <e4:g6!e4> too early loses time.' } },
+        plan: { w: '<Castle:e1-g1>, even if Black then plays <9...Qxe4:g6-e4>. White chases the queen <with 10.Nd2:b1-d2>, and the time gained is worth more than the pawn.', b: '<Castle:e8-g8> first and support the knight <with d6:d7-d6>. Taking the pawn <with Qxe4:g6-e4> too early loses time, because <Nd2:b1-d2> chases the queen.' } },
       { name: 'King’s Gambit', key: { w: 'e5-kg~w', b: 'e5-kg' },
         moves: `e4 e5 f4 {<Black's e5 pawn:@e5> holds the centre. Can White pull it away? | The pawn <attacks e5:f4!e5>. If Black takes, White gets <the centre:@d4,@e4,@d5,@e5> and <an open f-file:@f3,@f4,@f5,@f6>. The price: <White's own king loses its cover:!f2>. It is one of the oldest and sharpest openings.}
         exf4 {<e5 is attacked:f4!e5>, and the attacker is a free pawn. | Black takes it. And the queen now has <a check on h4:d8-h4>.}
-        Nf3 {Black threatens <a check on h4:d8-h4>. | The knight <covers h4:f3+h4> and <d4:f3+d4>. It develops a piece and stops the check.}
+        Nf3 {Black threatens <3...Qh4+:d8-h4>, and White's king would have to walk out <to e2:e1-e2>. | The knight <covers h4:f3+h4> and <d4:f3+d4>. It develops a piece and stops the check.}
         d5 {Black is a pawn up, but no piece is out yet. Give something back to free them. | The pawn <attacks e4:d5!e4> and frees <the bishop:c8-g4>. Giving the pawn back to free the pieces is a reliable way to meet a gambit.}
         exd5 {<e4 is attacked:d5!e4>. | White takes. <The e-file opens:@e3,@e4,@e5,@e6>, so <both kings:@e1,@e8> need care.}
         Nf6 {<The pawn on d5:!d5> is loose. But after <4...Qxd5:d8-d5>, <5.Nc3:b1-c3> would chase the queen around the board. | The knight develops and <attacks d5:f6!d5>. A knight can take the pawn without being chased around like the queen.}
@@ -132,7 +132,7 @@ globalThis.OPENINGS = [
         d5 {If <3...exf4:e5-f4>, <4.e5:e4~e5> attacks <the knight:@f6>. Strike in <the centre:@d4,@e4,@d5,@e5> instead. | Now <e4 is attacked twice:d5!e4,f6!e4>, and <the c8 bishop is free:c8-g4>. The best answer to an attack on the wing is to strike in the centre.}
         fxe5 {<e5 can be taken:f4!e5>, and that hits something. | The pawn <attacks the knight:e5!f6>, and the knight has to decide where to go.}
         Nxe4 {<The knight is attacked:e5!f6>. Forward is better than back. | It lands in the centre, <protected by the pawn:d5+e4>, and <attacks c3:e4!c3>. It is now Black's best piece.}
-        Nf3 {<White's f-pawn is gone:@f2>, so <a check on h4:d8-h4> would hurt. | The knight <covers h4:f3+h4> and <protects e5:f3+e5>. The same idea as in the King's Gambit.}
+        Nf3 {<White's f-pawn is gone:@f2>, so Black threatens <5...Qh4+:d8-h4>. After <6.g3:g2-g3>, <6...Nxg3:e4-g3> takes a pawn and attacks <the rook:@h1>. | The knight <covers h4:f3+h4> and <protects e5:f3+e5>. The same idea as in the King's Gambit.}
         Be7 {<Black's king:@e8> should leave <the centre:@d4,@e4,@d5,@e5>. | The last kingside piece comes out, and Black can <castle:e8-g8>.}
         d4 {<The e5 pawn:@e5> is White's most important pawn. Support it. | The pawn <protects e5:d4+e5> and frees <the bishop:c1-f4>.}
         O-O {One move finishes the job for <the king:@e8>. | <The king is safe:@g8> and <the knight on e4:@e4> is strong. Black is comfortable.}`,
@@ -168,7 +168,7 @@ globalThis.OPENINGS = [
       { name: 'Philidor', key: { w: 'it-philidor', b: 'it-philidor~b' },
         moves: `e4 e5 Nf3 d6 {<e5 is attacked:f3!e5>. The most solid protector is a pawn. | It <protects e5:d6+e5> and frees <one bishop:c8-g4>. The price: <the other bishop:@f8> is shut in. Solid, but cramped.}
         d4 {Black defended quietly. Use the time to grab <the centre:@d4,@e4,@d5,@e5>. | The pawn is a <second attacker of e5:d4!e5,f3!e5> and frees <the bishop:c1-g5>.}
-        exd4 {<e5 is attacked twice:d4!e5,f3!e5> and <protected once:d6+e5>. | Black takes before losing it. White gets the freer game, but Black has no weaknesses.}
+        exd4 {<e5 is attacked twice:d4!e5,f3!e5> and <protected once:d6+e5>. White threatens to win it: <4.dxe5:d4-e5> <dxe5:d6~e5>, <5.Nxe5:f3~e5>. | Black takes before losing it. White gets the freer game, but Black has no weaknesses.}
         Nxd4 {Take back with a piece that likes <the centre:@d4,@e4,@d5,@e5>. | The knight <controls b5 and f5:d4+b5,d4+f5>. White has more space, so Black will have to be patient.}
         Nf6 {<The e4 pawn:!e4> has no protector. | The knight develops and <attacks e4:f6!e4>.}
         Nc3 {<e4 is attacked:f6!e4>. Protect it with a developing move. | The knight <protects e4:c3+e4> and <covers d5:c3+d5>.}
@@ -209,8 +209,8 @@ globalThis.OPENINGS = [
         e5 {<e4 is attacked:f6!e4>. Protecting it is passive. Push instead. | The pawn <attacks the knight:e5!f6> and gains space.}
         Nd5 {<The knight is attacked:e5!f6>. | It moves to <the centre:@d4,@e4,@d5,@e5>. If White chases it <with c4:c3-c4>, that pawn can no longer <support d4:c3+d4>.}
         d4 {Now build the full <centre:@d4,@e4,@d5,@e5>. | The pawn <attacks c5:d4!c5> and <supports e5:d4+e5>.}
-        cxd4 {White's <centre:@d4,@e4,@d5,@e5> looks big. Challenge it before it is complete. | Black takes. White will need a moment to take back.}
-        Nf3 {<The d4 pawn:!d4> is not going anywhere. Is there something better than taking at once? | White develops first. <d4 is already attacked three times:c3!d4,f3!d4,d1!d4>, and it can wait.}
+        cxd4 {White's <centre:@d4,@e4,@d5,@e5> looks big. Challenge it before it is complete. | Black takes. White does not need to play <5.cxd4:c3-d4> right away: if <5...dxc3:d4-c3>, White wins a free knight with <6.Qxd5:d1~d5>.}
+        Nf3 {<The d4 pawn:!d4> can be taken later. Which useful move can White make first? | White develops first. <d4 is attacked three times:c3!d4,f3!d4,d1!d4>, and <5...dxc3:d4-c3> still loses the knight to <6.Qxd5:d1~d5>.}
         Nc6 {<e5:@e5> is the front pawn of White's centre. | The knight <attacks e5:c6!e5>.}
         cxd4 {Time to collect <d4:!d4>. | White has a broad centre, with <d4 protecting e5:d4+e5>. And <c3 is free:b1-c3> again for the knight.}
         d6 {A big <centre:@d4,@e4,@d5,@e5> needs constant support. Attack <its front pawn:@e5>. | Now <e5 is attacked twice:d6!e5,c6!e5>, and <the c8 bishop is free:c8-g4>.}
@@ -218,7 +218,7 @@ globalThis.OPENINGS = [
         Nb6 {<The knight is attacked:c4!d5>. | It moves and <attacks the bishop:b6!c4>.}
         Bb5 {<The bishop is attacked:b6!c4>, and <e5 is attacked twice:d6!e5,c6!e5>. Solve both at once. | The bishop pins <the c6 knight to the king:b5^e8>. <A pinned knight:@c6> cannot take on <e5:@e5>. One move solves both problems.}
         dxe5 {<The knight is pinned:b5^e8>, but the pawn can still take. | Black trades, and <the queen now looks at d4:d8!d4>.}
-        Nxe5 {Take back with a piece that adds pressure. | The c6 knight is <attacked twice:e5!c6,b5!c6> and still <cannot move:b5^e8>. A pinned piece is an easy target.}`,
+        Nxe5 {Take back with a piece that adds pressure. | The c6 knight is <attacked twice:e5!c6,b5!c6> and still <cannot move:b5^e8>. White threatens <10.Nxc6:e5-c6> <bxc6:b7~c6>, and <11.Bxc6+:b5~c6> attacks the king and <the a8 rook:@a8> at once.}`,
         plan: { w: '<Castle:e1-g1> and keep pressing on <c6:e5!c6,b5!c6>. White\'s pieces are more active.', b: 'Break the pin <with Bd7:c8-d7>, trade pieces, and then go after <the isolated d4 pawn:d8!d4>.' } },
     ],
   },
@@ -257,9 +257,9 @@ globalThis.OPENINGS = [
         c6 {<The queen on a5:@a5> may run out of squares, and White may push <to d5:d4-d5>. | The pawn opens <a retreat to c7:a5-c7>, <covers d5:c6+d5>, and takes <b5 away from White's bishop:c6+b5>.}
         Bc4 {Which diagonal is most useful for <the f1 bishop:@f1>? | It <aims at f7:c4!f7>, and White can <castle:e1-g1>.}
         Bf5 {Black wants to play <e6:@e6>, but that would lock in <the c8 bishop:@c8>. | So the bishop comes out first. It <attacks c2:f5!c2>.}
-        Bd2 {<The c3 knight is pinned:a5^e1>. | The bishop steps in between. Now the roles are reversed: if <the knight:@c3> moves, <the bishop hits the queen:d2^a5>.}
+        Bd2 {<The c3 knight is pinned:a5^e1>. | The bishop steps in between. Now the roles are reversed: if the knight moves, for example <8.Nd5:c3-d5>, <the bishop hits the queen:d2^a5>.}
         e6 {<White's bishop aims at f7:c4!f7>, and <the f8 bishop:@f8> is still at home. | The pawn blocks the first and frees the second, <for example to b4:f8-b4>.}
-        Qe2 {White wants to <castle long:e1~c1>, and needs <d1:@d1> cleared. | The queen also <lines up with Black's king:e2^e8>. That makes <a push to d5:d4-d5> dangerous, because it would open the e-file.}`,
+        Qe2 {White wants to <castle long:e1~c1>, and needs <d1:@d1> cleared. | The queen also <lines up with Black's king:e2^e8>. So White threatens <9.d5:d4-d5>. After <9...cxd5:c6~d5>, <10.Nxd5:c3-d5> attacks <the queen:d2^a5>, and <the e6 pawn:@e6> is pinned to the king and cannot take.}`,
         plan: { w: '<Castle long:e1-c1>, then open the centre <with d5:d4-d5> while Black\'s king is still there.', b: 'Develop <with Bb4:f8-b4> and <Nbd7:b8-d7>, bring <the queen home to c7:a5-c7>, and <castle:e8~g8>.' } },
       { name: 'Pirc, with opposite castling', key: { w: 'pirc', b: 'pirc~b' },
         moves: `e4 d6 {Black's idea: let White build a big <centre:@d4,@e4,@d5,@e5>, then show it is a big target. | The pawn <covers e5:d6+e5>, so White's e-pawn cannot run forward freely. <The c8 bishop:c8-g4> is free.}
@@ -316,7 +316,7 @@ globalThis.OPENINGS = [
         cxd4 {Open lines while White is still finishing development. | Once <the d4 pawn:@d4> is gone, <the e5 pawn:@e5> has lost its support.}
         Nxd4 {Take back on <d4:@d4> in a way that attacks something. | The knight <hits the f5 bishop:d4!f5>.}
         Ne7 {<The bishop is attacked:d4!f5>, and <f6 is not available:e5+f6> for the knight. | From e7 it <protects the bishop:e7+f5>. If <8.Nxf5:d4-f5>, <8...Nxf5:e7~f5> brings the knight to a good square.}
-        O-O {Black is behind in development. Get <the king:@e1> safe before opening more lines. | White is ready to open <the centre:@d4,@e4,@d5,@e5>.}
+        O-O {Black is behind in development. Get <the king:@e1> safe before opening more lines. | Now White can open the centre <with 9.c4:c2-c4>.}
         Nbc6 {<e5:@e5> no longer has a pawn behind it. | The knight <attacks d4 and e5:c6!d4,c6!e5>. Black's pieces are out.}`,
         plan: { w: 'Black\'s king is still in <the centre:@d4,@e4,@d5,@e5>. Open the game <with c4:c2-c4>.', b: 'Stop a pin on c6 <with a6:a7-a6>, trade <on d4:c6-d4>, then move <the e7 knight:e7-g6> to free the last bishop.' } },
       { name: 'Exchange', key: { w: 'ck-exch~w', b: 'ck-exch' },
@@ -434,7 +434,7 @@ globalThis.OPENINGS = [
         Qb3 {Now go for <the loose pawn:!b7>. | The queen <attacks b7:b3!b7>.}
         Qb6 {<b7 is attacked:b3!b7>. | The queen <protects b7:b6+b7> and offers a trade.}
         c5 {<Black's queen on b6:@b6> can be hit by a pawn. | It <attacks her:c5!b6> and gains space.}
-        Qxb3 {<The queen is attacked:c5!b6>. | Black trades. Retreating would leave <b7:@b7> weak.}
+        Qxb3 {<The queen is attacked:c5!b6>. Stepping back costs something: <7...Qc7:b6-c7> loses her to <8.Bxc7:f4-c7>, and <7...Qd8:b6-d8> loses a pawn to <8.Qxb7:b3~b7>. | Black trades, and <the b7 pawn:@b7> is safe.}
         axb3 {Take back <on b3:@b3>. Are doubled pawns bad? | Not here. <The rook now has an open file aimed at a7:a1!a7>.}`,
         plan: { w: 'Open the queenside <with b4:b3-b4> and then <b5:@b5>, where <the rook:a1!a7> is already working.' } },
     ],
@@ -449,7 +449,7 @@ globalThis.OPENINGS = [
         e6 {<d5 is attacked:c4!d5>. Black wants <a pawn there:@d5> whatever happens. | The pawn <supports d5:e6+d5>. The price: it blocks <the c8 bishop:@c8>, which stays a problem for a long time.}
         Nc3 {Add pressure on <d5:@d5>. | <Two attackers:c3!d5,c4!d5>.}
         Nf6 {<d5 is attacked twice:c3!d5,c4!d5>. | Black develops with <another protector:f6+d5,e6+d5,d8+d5>.}
-        Bg5 {<The f6 knight protects d5:f6+d5>. Disturb the protector. | The bishop pins it <to the queen:g5^d8>. If the knight moves, the queen is gone.}
+        Bg5 {<The f6 knight protects d5:f6+d5>. Disturb the protector. | The bishop pins it <to the queen:g5^d8>. If the knight moves, for example <4...Ne4:f6-e4>, <5.Bxd8:g5~d8> takes the queen.}
         Be7 {<The knight is pinned:g5^d8>. | The bishop steps in between. <The knight:@f6> is free again, and Black can <castle:e8-g8>.}
         e3 {<The f1 bishop:@f1> is waiting. The other one is already outside. | The pawn opens its diagonal and <supports d4:e3+d4>.}
         O-O {The pieces between <the king:@e8> and <the rook:@h8> have left. Where is <the king:@e8> safest? | <The king is safe:@g8> before <the centre:@d4,@e4,@d5,@e5> opens.}
@@ -492,9 +492,9 @@ globalThis.OPENINGS = [
         g3 {<d5:@d5> is the target. Which long diagonal reaches it? | The one from <g2:@g2>. The pawn opens <that square for the bishop:f1-g2>. It is named after Catalonia, where it first appeared in 1929.}
         Be7 {Black prepares for <the g2 bishop:f1-g2> by getting <the king:@e8> ready. | Black can <castle:e8-g8> next.}
         Bg2 {Put <the bishop:@f1> on its diagonal. | It <looks at d5 through the knight:g2^d5>, and further on to <the a8 corner:@a8>.}
-        O-O {First <the king:@e8>, then decisions in <the centre:@d4,@e4,@d5,@e5>. | Safe. Now Black can think about taking on <c4:@c4>.}
+        O-O {First <the king:@e8>, then decisions in <the centre:@d4,@e4,@d5,@e5>. | Safe. Now Black can think about <6...dxc4:d5-c4>, because White's bishop left f1 and nothing protects <c4:!c4>.}
         O-O {The same for <White's king:@e1>. | <Both kings are safe:@g1,@g8>, and <the centre:@d4,@e4,@d5,@e5> can open.}
-        dxc4 {White has <castled:@g1> but <c4:!c4> has no protector. | Black takes. White needs time to win it back, and Black uses that time.}
+        dxc4 {White has <castled:@g1> but <c4:!c4> has no protector. | Black takes. While White spends moves on winning the pawn back, Black gains space <with a6:a7-a6> and <b5:b7-b5>.}
         Qc2 {<The pawn on c4:!c4> is loose. | The queen <attacks it:c2!c4>.}
         a6 {<c4 is attacked:c2!c4>. Black will not keep it. But can White's queen be chased after she <takes on c4:c2-c4>? | Yes. The pawn <prepares b5:a6+b5>.}
         Qxc4 {Collect <the pawn:c2!c4>. | Equal material again, but <the queen:@c4> is exposed.}
@@ -503,9 +503,9 @@ globalThis.OPENINGS = [
         Bb7 {<The c8 bishop:@c8> was Black's problem, and <White's g2 bishop:@g2> controls the long diagonal. | The bishop takes the same diagonal and <attacks the f3 knight:b7!f3>, which blocks White's bishop.}`,
         plan: { w: 'Hold back Black\'s <c5:@c5> break: <the bishop to d2:c1-d2> and steady pressure on <c7:c2!c7>.', b: 'Play <Nbd7:b8-d7> and then <c5:c7-c5>. After that, Black has equal chances.' } },
       { name: 'Accepted', key: { w: 'qg-acc', b: 'qg-acc~b' },
-        moves: `d4 d5 c4 dxc4 {<c4 is loose:d5!c4>. Black can take it, knowing White will win it back. | Black gives up <the centre:@d4,@e4,@d5,@e5> for easy development. The pawn on <c4:!c4> cannot be kept.}
+        moves: `d4 d5 c4 dxc4 {<c4 is loose:d5!c4>. Black can take it, knowing White will win it back. | Black gives up <the centre:@d4,@e4,@d5,@e5> for easy development. The pawn on <c4:!c4> cannot be kept: if Black protects it <with b5:b7-b5>, <a4:a2-a4> attacks the protector.}
         e3 {<The c4 pawn:!c4> should come back. Which piece can take it? | The bishop. The pawn opens its diagonal, and it <attacks c4:f1!c4>.}
-        Nf6 {Holding on to <c4:@c4> only causes trouble. Develop. | The knight <covers e4:f6+e4>, so White cannot build a full centre yet.}
+        Nf6 {Holding on to c4 <with 3...b5:b7-b5> only causes trouble, because <4.a4:a2-a4> attacks the protector. Develop. | The knight <covers e4:f6+e4>, so White cannot build a full centre yet.}
         Bxc4 {Collect <the pawn:f1!c4>. | Equal material, and the bishop <aims at f7:c4!f7>.}
         e6 {<The bishop aims at f7:c4!f7>, and <the f8 bishop:@f8> is shut in. | The pawn blocks the first and opens the second.}
         Nf3 {Develop toward <castling:e1~g1>. | The knight <supports d4:f3+d4> and <controls e5:f3+e5>.}
@@ -528,7 +528,7 @@ globalThis.OPENINGS = [
         Nf6 {Develop and watch <e4:@e4>. | The knight <covers e4:f6+e4> and <supports d5:f6+d5>.}
         Nc3 {Add pressure to <d5:@d5>. | <Two attackers:c3!d5,c4!d5>.}
         dxc4 {White has not protected <c4:!c4>. | Black takes, and now threatens to keep it <with b5:b7-b5>.}
-        a4 {Black wants to hold the pawn <with b5:b7-b5>. | The pawn <covers b5:a4+b5>. Now <the c4 pawn:@c4> will come back.}
+        a4 {Black wants to hold the pawn <with b5:b7-b5>. | The pawn <covers b5:a4+b5>. Now White can win c4 back <with e3:e2-e3> and <Bxc4:f1~c4>.}
         Bf5 {Black will play <e6:@e6> soon. <The c8 bishop:@c8> goes out first. | It <covers e4:f5+e4>, the square White wants most.}
         e3 {Collect <c4:!c4>. Which piece? | The bishop <attacks it now:f1!c4>.}
         e6 {<The light bishop is outside:@f5>, so its diagonal can now be closed. | The pawn opens <the f8 bishop:f8-b4>.}
