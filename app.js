@@ -236,6 +236,7 @@
   // peek: the missed move whose position is on show, -1 for none. Only on the end screen and with the record at the start.
   const S = { id: 'it-quiet', mode: 'learn', at: 0, view: -1, peek: -1, phase: 'advice', slips: 0, tries: 0, missed: [], msg: null, sel: -1, show: 0, hints: 0, used: {}, pre: [], result: '' };
   const prefs = { voice: true, speed: 1, auto: false, ...local('prefs') };
+  if (![1, 1.2, 1.5].includes(prefs.speed)) prefs.speed = 1; // there was a slower speed once
   let timer = 0, beats = [], beat = -1, only = null, canLive = false;
   const line = () => LINES.get(S.id);
   const step = () => line().steps[S.at];
@@ -846,7 +847,7 @@
     $('who').value = Voice.who;
     $('voice').setAttribute('aria-checked', Voice.on && Voice.ready);
     $('voice').disabled = !Voice.ready;
-    document.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === prefs.speed));
+    $('speed').value = prefs.speed;
     drawLive();
     $('voicenote').textContent = Voice.problem || (Voice.ready ? '' : 'This app cannot read aloud. Open the page in your phone’s browser to hear the lessons.');
     drawCoach();
@@ -988,7 +989,7 @@
     if (end === 'on' && Voice.on) Voice.say(['The natural voice is ready.'], {});
   };
   $('who').onchange = e => { Voice.choose(prefs.who = e.target.value); local('prefs', prefs); drawVoice(); };
-  document.querySelectorAll('[data-speed]').forEach(b => { b.onclick = () => { prefs.speed = +b.dataset.speed; local('prefs', prefs); Voice.speed(prefs.speed); drawVoice(); }; });
+  $('speed').onchange = e => { prefs.speed = +e.target.value; local('prefs', prefs); Voice.speed(prefs.speed); };
   $('coach').onclick = e => {
     const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
     if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }

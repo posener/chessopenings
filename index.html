@@ -121,11 +121,6 @@ button,select{cursor:pointer}
 .sq2:disabled{opacity:.35;cursor:default}
 
 #setup{display:grid;gap:12px}
-.field{display:grid;gap:6px}.field[hidden]{display:none}.seg.three{grid-template-columns:repeat(3,1fr)}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:6px;padding:4px}
-.seg button{min-height:44px;border:0;border-radius:4px;background:none;color:#fff;font-weight:700}
-.seg [aria-pressed=true]{background:var(--light);color:#3f1749}
-.seg small{display:block;font-size:13px;font-weight:400;line-height:1.2;opacity:.85}
 #hint[aria-pressed=true],#auto[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#24102b}
 #moves{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center}
 #moves:empty{display:none}
@@ -279,7 +274,7 @@ dialog h2{font-size:26px}
   <button class="row" id="toguide"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.1"/></svg><span>Instructions</span></button>
   <button class="row" id="voice" role="switch" aria-checked="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.200a8.500 8.500 0 0 1 0 11.600"/></svg><span>Read aloud</span><i class="sw" aria-hidden="true"></i></button>
   <button class="row" id="natural" role="switch" aria-checked="false" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.500v3"/></svg><span>Natural voice<small id="naturalnote"></small></span><i class="sw" aria-hidden="true"></i></button>
-  <div id="speedbox" class="field"><b id="speed-h">Voice speed</b><div class="seg three" role="group" aria-labelledby="speed-h"><button data-speed="0.8">Slow</button><button data-speed="1">Normal</button><button data-speed="1.2">Fast</button></div></div>
+  <label id="speedbox">Voice speed<select id="speed"><option value="1">x1</option><option value="1.2">x1.2</option><option value="1.5">x1.5</option></select></label>
   <label id="whobox" hidden>Voice<select id="who"></select></label>
   <p id="voicenote" role="status"></p>
   <button class="row" id="awake" role="switch" aria-checked="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg><span>Screen always on<small id="awakenote">While the trainer is open</small></span><i class="sw" aria-hidden="true"></i></button>

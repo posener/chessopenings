@@ -151,8 +151,8 @@ globalThis.Voice = (() => {
     rec.p = new Promise((ok, no) => asks.set(id, { key, soon, keep, ok, no }));
     rec.p.catch(() => {});
     made.set(key, rec);
-    // The model's own pace changes less than the device voice's at the fast end, so Fast asks it for a little more.
-    worker.postMessage({ make: { id, text, speed: rate > 1 ? 1.3 : rate, soon } });
+    // The model's own pace changes less than the device voice's at the fast end, so faster speeds ask it for a little more.
+    worker.postMessage({ make: { id, text, speed: rate > 1 ? rate + .1 : rate, soon } });
     for (const [k, x] of made) { if (made.size <= KEEP) break; if (asks.has(x.id)) continue; URL.revokeObjectURL(x.url); made.delete(k); }
     return rec.p;
   }
