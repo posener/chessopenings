@@ -1280,31 +1280,39 @@
   if (apple) setTimeout(offerOnce, 2500);
 
   // ---------- screen always on ----------
-  // The browser lets go of the lock whenever the page is hidden, so it is asked again when the page comes back.
-  let lock = null;
+  // Only while a board is showing, not on My journey. The browser lets go of the lock whenever the page is hidden,
+  // so it is asked again when the page comes back.
+  let lock = null, asking = false;
   const canLock = 'wakeLock' in navigator;
+  const wanted = () => !!prefs.awake && !onHome() && document.visibilityState === 'visible';
   async function keepOn(asked) {
-    if (!prefs.awake || !canLock || lock || document.visibilityState !== 'visible') return drawAwake();
+    if (!wanted()) { lock?.release().catch(() => {}); lock = null; return drawAwake(); }
+    if (!canLock || lock || asking) return drawAwake();
+    asking = true;
     try {
-      lock = await navigator.wakeLock.request('screen');
-      lock.addEventListener('release', () => { lock = null; drawAwake(); });
+      const got = await navigator.wakeLock.request('screen');
+      // The board may be gone by the time the browser answers.
+      if (!wanted()) got.release().catch(() => {});
+      else {
+        lock = got;
+        got.addEventListener('release', () => { if (lock === got) { lock = null; drawAwake(); } });
+      }
       drawAwake();
     } catch { drawAwake(asked ? 'This browser did not allow it.' : ''); }
+    asking = false;
   }
   function drawAwake(problem) {
     $('awake').disabled = !canLock;
     $('awake').setAttribute('aria-checked', canLock && !!prefs.awake);
-    $('awakenote').textContent = !canLock ? 'This browser cannot do it' : problem || 'While the trainer is open';
+    $('awakenote').textContent = !canLock ? 'This browser cannot do it' : problem || 'While a board is showing';
   }
   $('awake').onclick = () => {
     prefs.awake = !prefs.awake;
     local('prefs', prefs);
-    if (prefs.awake) return keepOn(true);
-    lock?.release();
-    lock = null;
-    drawAwake();
+    keepOn(true);
   };
   document.addEventListener('visibilitychange', () => keepOn());
+  new MutationObserver(() => keepOn()).observe($('home'), { attributeFilter: ['hidden'] });
   addEventListener('pointerdown', () => { if (prefs.awake && !lock) keepOn(); }, true);
   keepOn();
   drawAccount();
