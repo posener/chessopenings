@@ -85,18 +85,27 @@
     if (!now || (!named && !was)) return null;
     for (const x of LINES.values()) {
       const y = x.steps[i], t = y && Course.NAMES[y.path.trim()];
-      if (t && y.san !== l.steps[i].san && (i ? x.steps[i - 1].path : '') === from) alts.set(y.san, { text: number(i) + y.san, words: y.words, name: t.replace('*', ''), m: y.m });
+      if (t && y.san !== l.steps[i].san && (i ? x.steps[i - 1].path : '') === from) {
+        if (!alts.has(y.san)) alts.set(y.san, { text: number(i) + y.san, words: y.words, name: t.replace('*', ''), m: y.m, lines: [] });
+        alts.get(y.san).lines.push(x);
+      }
     }
     const others = alts.size > 2 ? [] : [...alts.values()];
     if (!named && !others.length) return null;
-    const first = !named ? `Still the ${now.name}.` : !was ? `This is now the ${now.name}.` : now.main ? `Still the main line, now called the ${now.name}.`
-      : was.main ? `Until here it was the main line of the ${was.name}. From now on it is the ${now.name}.` : `From now on it is the ${now.name}, a branch of the ${was.name}.`;
-    const beats = [{ parts: [{ text: first }], say: L.spoken(first), marks: [], road: true }];
     if (others.length) {
-      const marks = others.map(o => ({ kind: 'other', path: [o.m.from, o.m.to] })), list = k => others.map(o => (k ? o.words.toLowerCase() : o.text) + (o.name.includes(o.text) ? ', in another lesson' : ` is the ${o.name}`)).join(' and ');
-      beats.push({ parts: [{ text: others.length > 1 ? 'Other roads: ' : 'The other road: ' }, { text: list(false), marks }, { text: '.' }], say: L.spoken(`${others.length > 1 ? 'The other roads' : 'The other road'}: ${list(true)}.`), marks, road: true });
+      // Each move shows itself on the board; each name opens its lesson: the first on the journey for the same side.
+      const order = [...spots.keys()], first = `So far it is the ${now.name}.`, start = others.length > 1 ? 'Other options are: ' : 'Other option is: ';
+      const lesson = o => o.lines.sort((a, b) => (b.side === l.side) - (a.side === l.side) || order.indexOf(a.id) - order.indexOf(b.id))[0].id;
+      const all = others.map(o => ({ ...o, marks: [{ kind: 'other', path: [o.m.from, o.m.to] }] }));
+      return [
+        { parts: [{ text: first }], say: L.spoken(first), marks: [], road: true },
+        { parts: [{ text: start }, ...all.flatMap((o, k) => [{ text: o.text, marks: o.marks }, { text: ' for the ' }, { text: o.name, lesson: lesson(o) }, { text: k < all.length - 1 ? ', ' : '.' }])],
+          say: L.spoken(`${start}${all.map(o => `${o.words.toLowerCase()} for the ${o.name}`).join(', ')}.`), marks: all.flatMap(o => o.marks), road: true },
+      ];
     }
-    return beats;
+    const first = !was ? `This is now the ${now.name}.` : now.main ? `Still the main line, now called the ${now.name}.`
+      : was.main ? `Until here it was the main line of the ${was.name}. From now on it is the ${now.name}.` : `From now on it is the ${now.name}, a branch of the ${was.name}.`;
+    return [{ parts: [{ text: first }], say: L.spoken(first), marks: [], road: true }];
   }
   // The same line for another side: w, b or wb. The London and the Queen's Gambit Exchange have a line of
   // their own for each colour, under the same label.
@@ -734,7 +743,7 @@
   function drawCoach(short) {
     const t = script(), acts = [...(t.acts || []), ...(t.sides || []).map(c => ['to-' + c, badge(c), 'icon', c === 'wb' ? 'Practice both sides' : `Play it as ${colour(c)}`])];
     beats = short ? t.beats.slice(0, -1) : t.beats;
-    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
+    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true);
     $('coach').innerHTML = `<p class="head">${Voice.ready ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.moves || ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').scrollTop = 0;
@@ -956,6 +965,8 @@
   $('coach').onclick = e => {
     const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
     if (m) { clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
+    const to = e.target.closest('[data-lesson]');
+    if (to) return open(to.dataset.lesson);
     // A missed move: its position and an arrow for the move. Again: back to where the lesson is.
     const miss = e.target.closest('[data-miss]')?.dataset.miss;
     if (miss) {
@@ -980,7 +991,7 @@
     if (a === 'map') goHome();
   };
 
-  $('coach').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.mk')) e.target.click(); };
+  $('coach').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.mk, .lk')) e.target.click(); };
 
   // The menu button sits left of the title where the title bar shows, else above the board.
   const roomy = matchMedia('(min-width:641px) and (min-height:481px)');
