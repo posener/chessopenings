@@ -243,6 +243,7 @@
   const line = () => LINES.get(S.id);
   const step = () => line().steps[S.at];
   const live = () => S.view < 0;
+  const past = () => !live() || S.peek >= 0; // looking at an earlier position
   const shown = () => (S.peek >= 0 ? S.peek : live() ? S.at : S.view);
   const stateAt = n => (n ? line().steps[n - 1].after : line().steps[0].before);
   const mine = () => owns(line(), step()) && !['end', 'advice'].includes(S.phase);
@@ -637,7 +638,9 @@
   // Auto play in a lesson: presses Next once the current part was read, up to the plan at the end. It stops after a
   // wrong move, and waits while a piece is picked up.
   function onward(ms) {
-    if (!prefs.auto || S.mode !== 'learn' || !live() || S.peek >= 0 || S.msg || !['intro', 'ask', 'why', 'opp'].includes(S.phase)) return;
+    if (!prefs.auto) return;
+    // Looking back at an earlier move, it plays on from there. In practice only when asked to: a look back is not cut short.
+    if (past() ? !S.roll && (S.mode !== 'learn' || S.peek >= 0) : S.mode !== 'learn' || S.msg || !['intro', 'ask', 'why', 'opp'].includes(S.phase)) return;
     clearTimeout(timer);
     timer = setTimeout(() => (drag || S.sel >= 0 ? onward(1000) : next()), ms);
   }
@@ -645,7 +648,8 @@
     prefs.auto = !prefs.auto;
     local('prefs', prefs);
     drawAuto();
-    if (S.phase === 'wait') { if (step()) { clearTimeout(timer); if (live() && S.peek < 0) reply(300); } }
+    if (past()) { S.roll = prefs.auto; prefs.auto ? beat < 0 && onward(300) : clearTimeout(timer); }
+    else if (S.phase === 'wait') { if (step()) { clearTimeout(timer); reply(300); } }
     else if (S.mode === 'learn') prefs.auto ? beat < 0 && onward(300) : clearTimeout(timer);
   }
   // Reads the current part.
@@ -938,7 +942,7 @@
   // last move only while it explains that move; otherwise that move gets a step of its own.
   const top = () => (S.at && !['why', 'opp'].includes(S.phase) ? S.at + 1 : S.at);
   // Going forward to where the line is also brings the other side's move, if that is what comes next.
-  const look = (n, on) => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); if (live() && S.phase === 'wait' && (on || prefs.auto || !step())) return theirs(); show(); };
+  const look = (n, on) => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); if (live()) S.roll = false; if (live() && S.phase === 'wait' && (on || prefs.auto || !step())) return theirs(); show(); };
   $('prev').onclick = () => look(S.peek >= 0 && S.phase !== 'end' ? Infinity : (live() && S.peek < 0 ? top() : shown()) - 1);
   $('main').onclick = next;
   // Left and right do what Back and Forward do, but never leave a finished line: a held key would start the next one.

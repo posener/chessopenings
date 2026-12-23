@@ -93,7 +93,7 @@ globalThis.Lessons = (() => {
   }
   const spoken = t => t.replace(/([a-h][1-8]|O-O(-O)?)[+#]/g, '$1').replace(/\b\d+\.(\.\.)?(?=[a-hNBRQKO])/g, '').replace(/\bO-O-O\b/g, 'castles long').replace(/\bO-O\b/g, 'castles short')
     .replace(/\b([a-h])x([a-h])([1-8])\b/g, (_, p, f, r) => `${p.toUpperCase()} takes ${f.toUpperCase()}${r}`)
-    .replace(/\b([NBRQK])[a-h]?x?([a-h])([1-8])\b/g, (_, p, f, r) => `${NAMES[p.toLowerCase()]} ${f.toUpperCase()}${r}`)
+    .replace(/\b([NBRQK])[a-h]?(x?)([a-h])([1-8])\b/g, (_, p, x, f, r) => `${NAMES[p.toLowerCase()]} ${x ? 'takes ' : ''}${f.toUpperCase()}${r}`)
     .replace(/\b([a-h])([1-8])\b/g, (_, f, r) => f.toUpperCase() + r).replace(/\b([a-h])-(pawn|file)/g, (_, f, w) => `${f.toUpperCase()} ${w}`).replace(/’/g, "'");
   const plain = sentence => sentence.map(p => p.text).join('');
 
