@@ -254,6 +254,8 @@
   const live = () => S.view < 0;
   const past = () => !live() || S.peek >= 0; // looking at an earlier position
   const shown = () => (S.peek >= 0 ? S.peek : live() ? S.at : S.view);
+  // In a lesson, looking back reopens your move at its first step: named, and not yet on the board.
+  const reopened = () => !live() && S.peek < 0 && !!S.half;
   const stateAt = n => (n ? line().steps[n - 1].after : line().steps[0].before);
   const mine = () => owns(line(), step()) && !['end', 'advice'].includes(S.phase);
 
@@ -373,7 +375,7 @@
     });
   }
   // The squares the picked-up piece can go to.
-  const goes = (i, any) => (i < 0 ? [] : early() ? reach({ ...stateAt(S.at), board: onBoard(), turn: other(line().side), ep: -1 }, i, any) : R.legal(stateAt(S.at)).filter(m => m.from === i).map(m => m.to));
+  const goes = (i, any) => (i < 0 ? [] : early() ? reach({ ...stateAt(S.at), board: onBoard(), turn: other(line().side), ep: -1 }, i, any) : R.legal(stateAt(shown())).filter(m => m.from === i).map(m => m.to));
   function playPre() {
     clearTimeout(timer);
     if (drag) return void (timer = setTimeout(playPre, 80));
@@ -386,6 +388,11 @@
   }
   // A move by hand: played now, or added to the premoves.
   function move(from, to, quick) {
+    if (reopened()) {
+      const x = line().steps[S.view];
+      S.sel = -1;
+      return x.m.from === from && x.m.to === to ? stepForward(quick) : draw();
+    }
     if (!early() && !S.pre.length) return attempt(from, to, quick);
     // Tapping another piece of your own picks that one up instead, but a drag onto it can only mean taking back there.
     if (early() && goes(from, quick).includes(to)) S.pre = [...S.pre, { from, to }];
@@ -395,6 +402,7 @@
   // The main button, and what the voice does by itself when a part is finished.
   function next() {
     clearTimeout(timer);
+    if (!live() && S.mode === 'learn') return stepForward();
     if (!live() || S.peek >= 0) return look(S.peek >= 0 && S.phase !== 'end' ? Infinity : whole(shown() + 1), true);
     if (S.phase === 'intro') return begin();
     if (S.phase === 'lead') return carryOn();
@@ -642,6 +650,7 @@
   function script() {
     const l = line(), x = step(), last = l.steps[S.at - 1], you = colour(l.side), they = colour(other(l.side)), out = { head: '', sub: '', beats: [], tail: '' }, sides = LINKS.filter(c => c !== l.side && version(l, c));
     if (!live()) {
+      if (reopened()) { const v = l.steps[S.view]; return { ...out, head: yourHead(v), sub: number(S.view) + v.san, ...yours(l, S.view, false) }; }
       const v = l.steps[S.view - 1];
       if (!v) return { ...out, head: 'The starting position' };
       if (S.mode === 'learn' && S.view === lead(l)) return { ...out, head: 'First moves', beats: leadBeats(l) };
@@ -783,8 +792,8 @@
     // While a named move is shown, the board is its position, and no piece can be picked up.
     const tried = tryLine && L.along(tryLine.base, tryLine.moves.slice(0, tryLine.k));
     const n = replay ?? shown(), s = tried ? tried.at(-1) : stateAt(n), last = tried ? tryLine.moves[tryLine.k - 1].m : n ? line().steps[n - 1].m : null, x = !tried && live() ? step() : null;
-    const myTurn = !tried && replay === null && live() && S.peek < 0 && mine() && S.phase !== 'why', focus = document.activeElement?.dataset?.i;
-    const to = !tried && live() && S.peek < 0 ? goes(S.sel) : [], own = tried ? '' : early() ? line().side : myTurn && !S.pre.length ? s.turn : '';
+    const myTurn = !tried && replay === null && (reopened() || (live() && S.peek < 0 && mine() && S.phase !== 'why')), focus = document.activeElement?.dataset?.i;
+    const to = !tried && (reopened() || (live() && S.peek < 0)) ? goes(S.sel) : [], own = tried ? '' : early() ? line().side : myTurn && !S.pre.length ? s.turn : '';
     const board = !tried && live() && S.peek < 0 ? premoved(s).board : s.board, blue = new Set(S.pre.flatMap(p => [p.from, p.to]));
     let html = '';
     for (let k = 0; k < 64; k++) {
@@ -860,6 +869,7 @@
     if (S.peek >= 0) return void ($('marks').innerHTML = playArrow(line().steps[S.peek].m));
     const t = S.msg && live() && S.phase === 'ask' && (S.msg.marks || S.mode !== 'drill') ? S.msg.marks || [] : null;
     const list = only || t || (beat >= 0 ? beats[beat]?.marks || [] : Voice.busy ? [] : beats.flatMap(b => b.marks).filter(m => !m.quiet)), seen = new Set();
+    if (reopened() && !only) { const x = line().steps[S.view]; $('marks').innerHTML = playArrow(x.m); $('coach').classList.remove('saying'); return; }
     const x = live() && S.phase === 'ask' && mine() ? step() : null, arrow = x && (S.mode === 'learn' ? S.msg || pointed === spot() : S.show > 1) && !only;
     // Squares at the bottom, then arrows from longest to shortest, so a short arrow is never hidden under a long one.
     const order = { spot: 0, weak: 0, other: 1, move: 1, guard: 2, attack: 3, xray: 3 };
@@ -1090,6 +1100,11 @@
   function tap(i) {
     if (tryLine) return closeTry();
     if (replay !== null) { stopLead(); return drawBoard(); } // a tap shows the first moves all played
+    if (reopened()) {
+      const s = stateAt(S.view), p = s.board[i];
+      if (p && R.colour(p) === s.turn) { S.sel = S.sel === i ? -1 : i; return mark(); }
+      return S.sel >= 0 ? move(S.sel, i) : undefined;
+    }
     if (!live() || S.peek >= 0) return look(Infinity);
     if (['intro', 'lead', 'why', 'advice'].includes(S.phase) && !mine()) return next();
     const p = onBoard()[i], pre = early(), queued = S.pre.length > 0;
@@ -1149,8 +1164,36 @@
   // last move only while it explains that move; otherwise that move gets a step of its own.
   const top = () => (S.at && !['why', 'opp', 'lead'].includes(S.phase) ? S.at + 1 : S.at);
   // Going forward to where the line is also brings the other side's move, if that is what comes next.
-  const look = (n, on) => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); if (live()) S.roll = false; if (live() && S.phase === 'wait' && (on || playing() || !step())) return theirs(); show(); };
-  $('prev').onclick = () => tryLine ? stepTry(-1) : look(S.peek >= 0 && S.phase !== 'end' ? Infinity : whole((live() && S.peek < 0 ? top() : shown()) - 1, true));
+  const look = (n, on) => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); S.half = false; if (live()) S.roll = false; if (live() && S.phase === 'wait' && (on || playing() || !step())) return theirs(); show(); };
+  // Back and Forward in a lesson. Your own move has two steps: named, then made and explained.
+  function jump(n, first, moved) {
+    clearTimeout(timer);
+    S.sel = -1;
+    S.pre = [];
+    const there = S.phase !== 'end' && n === S.at && first === (S.phase === 'ask');
+    S.view = there || n > S.at ? -1 : n;
+    S.half = first && !live();
+    if (live()) S.roll = false;
+    show(moved);
+  }
+  const yourStep = j => j >= lead(line()) && j < line().steps.length && owns(line(), line().steps[j]);
+  function stepBack() {
+    const n = shown(), k = lead(line());
+    if (live() && S.phase === 'end') return yourStep(n - 1) ? jump(n - 1, true) : jump(n, false);
+    if (reopened() || (live() && S.phase === 'ask' && mine())) return jump(n, false);
+    if (n <= k) return jump(0, false);
+    if (yourStep(n - 1)) return jump(n - 1, true);
+    if (yourStep(n - 2)) return jump(n - 2, true);
+    jump(n - 1, false);
+  }
+  function stepForward(quick) {
+    const n = shown();
+    if (reopened()) return jump(n + 1, false, quick ? null : line().steps[n].m);
+    if (n < lead(line())) return jump(lead(line()), false);
+    if (yourStep(n)) return jump(n, true);
+    jump(n + 1, false, line().steps[n]?.m);
+  }
+  $('prev').onclick = () => tryLine ? stepTry(-1) : S.mode === 'learn' ? stepBack() : look(S.peek >= 0 && S.phase !== 'end' ? Infinity : whole((live() && S.peek < 0 ? top() : shown()) - 1, true));
   $('main').onclick = () => (tryLine ? stepTry(1) : next());
   // Left and right do what Back and Forward do, but never leave a finished line: a held key would start the next one.
   addEventListener('keydown', e => {
