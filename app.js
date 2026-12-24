@@ -651,7 +651,7 @@
     }
     if (S.phase === 'advice') {
       const a = advice(S.at > 0);
-      return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'My journey']] };
+      return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go]] };
     }
     if (S.phase === 'lead') return { ...out, head: 'First moves', beats: leadBeats(l) };
     if (S.phase === 'intro') return { ...out, tail: record(l), acts: prog.get(l.id)?.told ? [['train', 'Skip to practice'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to practice']], sides, head: `${l.group}, as ${you}`, beats: fromText(l.idea, l.steps[0].before) };
@@ -683,18 +683,18 @@
       sum.beats = [sayOnly(`${sum.head}.`), sayOnly(`${S.result}.`)];
       const look = mode => (a.mode === mode ? 'main' : 'plain');
       const learn = (x, from, word) => (both(x) ? badge(from.side) : '') + word;
-      if (S.slips) return { ...sum, acts: [['learn', learn(l, lessonOf(l), 'Learn'), look('learn')], ['train', 'Practice', look('drill')], ['map', 'My journey']] };
-      // After a clean run: this line again or the journey, then the line to continue to.
-      sum.again = [['learn', learn(l, lessonOf(l), 'Learn again'), 'plain'], ['train', 'Practice again', 'plain'], ['map', 'My journey', 'plain']];
+      if (S.slips) return { ...sum, acts: [['learn', learn(l, lessonOf(l), 'Learn'), look('learn')], ['train', 'Practice', look('drill')]] };
+      // After a clean run: this line again, then the line to continue to.
+      sum.again = [['learn', learn(l, lessonOf(l), 'Learn again'), 'plain'], ['train', 'Practice again', 'plain']];
       sum.acts = a.l === l ? [] : [['on-learn', learn(a.l, lessonFor(a.l), 'Learn'), look('learn')], ['on-drill', 'Practice', look('drill')]];
-    } else return { ...sum, head: 'Your plan from here', beats: fromText(l.plan, l.steps.at(-1).after), acts: [['learn', 'Learn again', 'plain'], ['train', 'Practice', 'main'], ['map', 'My journey', 'plain']] };
+    } else return { ...sum, head: 'Your plan from here', beats: fromText(l.plan, l.steps.at(-1).after), acts: [['learn', 'Learn again', 'plain'], ['train', 'Practice', 'main']] };
     // What to do next goes under the summary: its title, which line, and why.
     const why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
     return {
       ...sum,
       tail: `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`,
       beats: [...sum.beats, sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))],
-      acts: sum.acts || [['next', a.go], ['map', 'My journey']],
+      acts: sum.acts || [['next', a.go]],
     };
   }
 
@@ -918,12 +918,11 @@
 
   const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.750 9.750 0 0 0-6.740 2.740L3 8M3 3v5h5"/><path d="M10.800 9.400v6l4.900-3z" fill="currentColor" stroke-width="1.200"/></svg></button>';
   const FORK = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14C12 9 6 10 6 4M12 14c0-5 6-4 6-10M3.500 6.500L6 4l2.500 2.500M15.500 6.500L18 4l2.500 2.500"/></svg>';
-  const MAP = $('tomap').querySelector('svg').outerHTML; // every My journey button carries the menu's map icon
   // Whose moves a lesson plays: a white pawn, a black pawn, or half of each. Used wherever a lesson is named by its side.
   const LINKS = ['w', 'b', 'wb'];
   const half = (c, x) => `<svg x="${x}" width="12" height="24" viewBox="${x} 0 12 24"><rect width="24" height="24" fill="${c === 'w' ? '#6d3a7c' : '#fff'}"/><use href="${ref(c === 'w' ? 'P' : 'p')}" x="1" y="1" width="22" height="22"/></svg>`;
   const badge = side => `<svg class="badge" viewBox="0 0 24 24" aria-hidden="true">${half(side[0], 0)}${half(side.at(-1), 12)}</svg>`;
-  const buttons = acts => acts.map(([a, n, look, tip], i) => `<button data-act="${a}"${tip ? ` class="icon" title="${tip}" aria-label="${tip}"` : (look ? look === 'main' : !i) ? ' class="first"' : ''}>${a === 'map' ? MAP : ''}${n}</button>`).join('');
+  const buttons = acts => acts.map(([a, n, look, tip], i) => `<button data-act="${a}"${tip ? ` class="icon" title="${tip}" aria-label="${tip}"` : (look ? look === 'main' : !i) ? ' class="first"' : ''}>${n}</button>`).join('');
   function drawCoach(short = 0) {
     const t = script(), acts = [...(t.acts || []), ...(t.sides || []).map(c => ['to-' + c, badge(c), 'icon', c === 'wb' ? 'Practice both sides' : `Play it as ${colour(c)}`])];
     beats = short ? t.beats.slice(0, -short) : t.beats;
@@ -1174,7 +1173,6 @@
     if (a === 'train') start(S.id, 'drill');
     if (a === 'learn') start(lessonOf(line()).id, 'learn', true);
     if (a?.startsWith('to-')) open(version(line(), a.slice(3)).id);
-    if (a === 'map') goHome();
   };
 
   $('coach').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.mk, .lk')) e.target.click(); };
