@@ -630,14 +630,14 @@
     if (after.length) after[0].brk = true;
     return [...fromText(n.why || 'There is no note for this move.', x.after), ...after];
   };
-  // Your move in a lesson is one comment, the same before and after you make it. The move itself is read out first.
-  // Its arrows are not drawn before the move is made, only one sentence at a time while it is read or tapped.
+  // Your move in a lesson is one screen in two steps: first only the move is named, and once it is on the board
+  // the explanation follows under it.
+  const yourHead = v => `Your move: ${v.words.toLowerCase()}`;
   function yours(l, i, made) {
     const v = l.steps[i], last = l.steps[i - 1];
     const was = last && last.by !== l.side && known.has(l.side + last.k) ? `${colour(last.by)} played ${last.words.toLowerCase()}.` : '';
-    const hush = list => list.map(b => ({ ...b, marks: b.marks.map(m => ({ ...m, quiet: true })) }));
-    const why = [...told(noteOf(v), v), ...roads(l, i)].map(b => ({ ...b, mute: old(l, v) }));
-    return { was, beats: [...(was ? [sayOnly(was)] : []), { ...sayOnly(`Your move: ${v.words.toLowerCase()}.`), move: true }, ...(made ? why : hush(why))] };
+    const why = made ? [...told(noteOf(v), v), ...roads(l, i)].map(b => ({ ...b, mute: old(l, v) })) : [];
+    return { was, beats: [...(was ? [sayOnly(was)] : []), { ...sayOnly(`${yourHead(v)}.`), move: true }, ...why] };
   }
   function script() {
     const l = line(), x = step(), last = l.steps[S.at - 1], you = colour(l.side), they = colour(other(l.side)), out = { head: '', sub: '', beats: [], tail: '' }, sides = LINKS.filter(c => c !== l.side && version(l, c));
@@ -646,7 +646,7 @@
       if (!v) return { ...out, head: 'The starting position' };
       if (S.mode === 'learn' && S.view === lead(l)) return { ...out, head: 'First moves', beats: leadBeats(l) };
       const n = noteOf(v), opp = !owns(l, v);
-      if (!opp && S.mode === 'learn') return { ...out, head: v.words, sub: number(S.view - 1) + v.san, ...yours(l, S.view - 1, true) };
+      if (!opp && S.mode === 'learn') return { ...out, head: yourHead(v), sub: number(S.view - 1) + v.san, ...yours(l, S.view - 1, true) };
       return { ...out, head: opp || both(l) ? `${colour(v.by)}: ${v.words.toLowerCase()}` : v.words, sub: number(S.view - 1) + v.san, beats: [...(opp ? [sayOnly(`${they} plays ${v.words.toLowerCase()}.`)] : []), ...told(n, v), ...roads(l, S.view - 1)] };
     }
     if (S.phase === 'advice') {
@@ -658,7 +658,7 @@
     // A training run shows the record until the learner's first move.
     const opening = S.mode === 'drill' && !S.hints && !S.msg && !l.steps.slice(0, S.at).some(v => owns(l, v));
     if (S.phase === 'wait') return { ...out, tail: opening ? record(l) : '', head: owns(l, last) ? `${YES[S.at % YES.length]} ${last.words}` : `You play ${you}`, ...(owns(l, last) && S.mode === 'learn' ? yours(l, S.at - 1, true) : {}), quiet: true };
-    if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, ...yours(l, S.at - 1, true) };
+    if (S.phase === 'why') return { ...out, head: yourHead(last), sub: number(S.at - 1) + last.san, ...yours(l, S.at - 1, true) };
     if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...told(noteOf(last), last), ...roads(l, S.at - 1)] };
     if (S.phase === 'ask') {
       const from = last && last.by !== l.side && S.mode === 'drill' ? `${they} played ${last.words.toLowerCase()}.` : '';
@@ -671,7 +671,7 @@
         if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
         return { ...out, tail: opening ? record(l) : '', beats: told.length ? told : from && !both(l) ? [sayOnly(from)] : [], sides: opening ? sides : [], acts: opening && !both(l) ? [['learn', prog.get(l.id)?.told ? 'Learn it again' : 'Learn it', 'plain']] : [] };
       }
-      Object.assign(out, { head: `Your move: ${x.words.toLowerCase()}`, sub: number(S.at) + x.san }, yours(l, S.at, false));
+      Object.assign(out, { head: yourHead(x), sub: number(S.at) + x.san }, yours(l, S.at, false));
       if (S.msg) return { ...out, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
       return out;
     }
@@ -725,23 +725,24 @@
     else if (S.mode === 'learn') prefs.auto ? beat < 0 && onward(300) : clearTimeout(timer);
   }
   // Reads the current part.
-  // In a lesson your move is named, then its arrow is drawn, then the piece moves, and only then is it explained.
-  // Moving the piece yourself, or pressing Next, does not have to wait.
+  // In a lesson your move is named and its arrow drawn. It then waits for you to move the piece or press Next; auto
+  // play moves it for you.
   let pointed = '';
   const spot = () => `${S.id} ${S.at}`;
   const selfTurn = () => !onHome() && !tryLine && live() && S.mode === 'learn' && S.peek < 0 && S.phase === 'ask' && !S.msg && mine();
-  function point(ms) {
+  function point(ms, wait = 800) {
     const at = spot(), still = () => selfTurn() && spot() === at;
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (!still()) return;
       pointed = at;
       drawBeat();
+      if (!prefs.auto) return;
       timer = setTimeout(function go() {
         if (!still()) return;
         if (drag || S.sel >= 0 || document.querySelector('dialog[open]')) return void (timer = setTimeout(go, 400));
         played();
-      }, 800);
+      }, wait);
     }, ms);
   }
   // Reads the current part. `made`: your move is on the board, so what is left is the explanation.
@@ -750,7 +751,7 @@
     const t = script(), named = beats.findIndex(b => b.move);
     if (!t.speak && named >= 0 && selfTurn()) {
       beat = -1;
-      if ((!Voice.on && !asked) || !Voice.ready || (!Voice.touched && !asked)) { Voice.stop(); drawBeat(); return point(1200); }
+      if ((!Voice.on && !asked) || !Voice.ready || (!Voice.touched && !asked)) { Voice.stop(); drawBeat(); return point(0, 1500); }
       const then = () => { beat = -1; drawBeat(); point(0); };
       Voice.say(beats.slice(0, named + 1).map(b => b.say), { line: i => { beat = i; drawBeat(); }, done: then, fail: then });
       return drawBeat();
