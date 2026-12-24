@@ -1,7 +1,8 @@
 // The repertoire. After each move: {the problem before the move | why it was played | the position after it},
 // with '| what else is often played here' after that where it helps. A lesson tells the move, why it was played and
 // what the position is like now; the problem is only a hint in practice.
-// Notes are written about White and Black, never "you", because every line can be learned from either side.
+// Why and the position after are written about White and Black, never "you", as either side may be learning.
+// The problem and what else is played reach only one side, so they may say "you". SPEC.md has all the rules.
 // A note is needed once for each position; other lines that reach the same position by any order share it.
 //
 // <words:marks> ties words to a drawing. Marks, separated by commas:
