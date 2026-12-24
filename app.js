@@ -70,6 +70,9 @@
   const role = l => (both(l) ? 'both sides' : `as ${colour(l.side)}`);
   const as = l => (spots.has(l.id) ? `Level ${spots.get(l.id).level}, ${role(l)}` : role(l)[0].toUpperCase() + role(l).slice(1));
 
+  // The moves most 1...e5 lessons start with are taught in the Italian main line. Every later lesson plays them by
+  // itself, on a page of their own: `lead` is how many moves that page covers. Practice still asks for them.
+  const lead = l => (l.steps[3]?.path === ' e4 e5 Nf3 Nc6' && l.base !== LINES.get('it-quiet').base ? 4 : 0);
   // The name of the road after n moves, and whether it is still the main line of its opening.
   function road(l, n) {
     let now = null;
@@ -96,7 +99,7 @@
       // Each move shows itself on the board; each name opens its lesson: the first on the journey for the same side.
       const order = [...spots.keys()], first = `So far it is the ${now.name}.`, start = others.length > 1 ? 'Other options are: ' : 'Other option is: ';
       const lesson = o => o.lines.sort((a, b) => (b.side === l.side) - (a.side === l.side) || order.indexOf(a.id) - order.indexOf(b.id))[0].id;
-      const all = others.map(o => ({ ...o, marks: [{ kind: 'other', path: [o.m.from, o.m.to] }] }));
+      const all = others.map(o => ({ ...o, marks: [{ kind: 'other', path: [o.m.from, o.m.to], name: o.name }] }));
       return [
         { parts: [{ text: first }], say: L.spoken(first), marks: [], road: true },
         { parts: [{ text: start }, ...all.flatMap((o, k) => [{ text: o.text, marks: o.marks, line: [{ m: o.m, san: o.san }], base: l.steps[i].before }, { text: ' for the ' }, { text: o.name, lesson: lesson(o) }, { text: k < all.length - 1 ? ', ' : '.' }])],
@@ -266,12 +269,50 @@
     show();
   }
   function begin() {
+    const n = S.mode === 'learn' ? lead(line()) : 0;
+    if (!n) return carryOn();
+    Object.assign(S, { at: n, phase: 'lead' });
+    show();
+    playLead();
+  }
+  // From the start, or from the page of first moves, to the move that is next.
+  function carryOn() {
     S.phase = mine() ? 'ask' : 'wait';
+    // In a lesson the other side's first move comes at once: there is nothing to read before it.
+    if (S.phase === 'wait' && S.mode === 'learn') return theirs();
     show();
     if (S.phase === 'wait') reply(500);
   }
+  // The first moves play one at a time. Meanwhile `replay` is how many of them the board shows, else null.
+  let replay = null, replayTimer = 0;
+  function playLead() {
+    if (calm.matches) return;
+    replay = 0;
+    drawBoard();
+    const more = () => {
+      const m = line().steps[replay].m;
+      replay = replay + 1 < S.at ? replay + 1 : null;
+      drawBoard(m);
+      if (replay !== null) replayTimer = setTimeout(more, 600);
+    };
+    replayTimer = setTimeout(more, 500);
+  }
+  function stopLead() {
+    clearTimeout(replayTimer);
+    replay = null;
+  }
+  // In such a lesson Back and Forward take the first moves in one step too.
+  const whole = (n, back) => { const k = S.mode === 'learn' ? lead(line()) : 0; return n > 0 && n < k ? (back ? 0 : k) : n; };
+  // The page's own words: the name leads to the lesson that teaches these moves, each move can be seen again.
+  function leadBeats(l) {
+    const name = 'King’s Knight Opening', first = l.steps.slice(0, lead(l)), base = l.steps[0].before;
+    const moves = first.flatMap((x, i) => [{ text: i ? ' ' : '' }, { text: (i % 2 ? '' : `${(i >> 1) + 1}.`) + x.san, base, line: first.slice(0, i + 1), marks: [{ kind: 'move', path: [x.m.from, x.m.to] }] }]);
+    return [{ parts: [{ text: 'Start from the ' }, { text: name, lesson: version(LINES.get('it-quiet'), l.side).id }, { text: ': ' }, ...moves, { text: '.' }],
+      say: L.spoken(`Start from the ${name}: ${first.map(x => x.san).join(', ')}.`), marks: [] }];
+  }
   // The other side's move waits for Next. Auto play makes it come by itself, and so does the result after the last move.
-  function reply(ms) { if (prefs.auto || !step()) timer = setTimeout(function go() { if (Voice.busy) timer = setTimeout(go, 200); else theirs(); }, ms); }
+  const playing = () => S.mode === 'drill' || prefs.auto;
+  function reply(ms) { if (playing() || !step()) timer = setTimeout(function go() { if (Voice.busy) timer = setTimeout(go, 200); else theirs(); }, ms); }
   function advance(phase, quick, made) {
     const m = step().m;
     Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, hints: 0, sel: -1, msg: null, phase });
@@ -354,8 +395,9 @@
   // The main button, and what the voice does by itself when a part is finished.
   function next() {
     clearTimeout(timer);
-    if (!live() || S.peek >= 0) return look(S.peek >= 0 && S.phase !== 'end' ? Infinity : shown() + 1, true);
+    if (!live() || S.peek >= 0) return look(S.peek >= 0 && S.phase !== 'end' ? Infinity : whole(shown() + 1), true);
     if (S.phase === 'intro') return begin();
+    if (S.phase === 'lead') return carryOn();
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
     if (S.phase === 'ask') return S.mode === 'learn' ? played() : S.pre.length ? playPre() : null;
@@ -598,6 +640,7 @@
     if (!live()) {
       const v = l.steps[S.view - 1];
       if (!v) return { ...out, head: 'The starting position' };
+      if (S.mode === 'learn' && S.view === lead(l)) return { ...out, head: 'First moves', beats: leadBeats(l) };
       const n = noteOf(v), opp = !owns(l, v);
       if (!opp && S.mode === 'learn') return { ...out, head: v.words, sub: number(S.view - 1) + v.san, ...yours(l, S.view - 1, true) };
       return { ...out, head: opp || both(l) ? `${colour(v.by)}: ${v.words.toLowerCase()}` : v.words, sub: number(S.view - 1) + v.san, beats: [...(opp ? [sayOnly(`${they} plays ${v.words.toLowerCase()}.`)] : []), ...fromText(n.why || 'There is no note for this move.', v.after), ...roads(l, S.view - 1)] };
@@ -606,6 +649,7 @@
       const a = advice(S.at > 0);
       return { ...out, head: a.title, sub: a.rest || (a.l === l && S.at) ? '' : as(a.l), beats: fromText(a.why), acts: [['next', a.go], ['map', 'My journey']] };
     }
+    if (S.phase === 'lead') return { ...out, head: 'First moves', beats: leadBeats(l) };
     if (S.phase === 'intro') return { ...out, tail: record(l), acts: prog.get(l.id)?.told ? [['train', 'Skip to practice'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to practice']], sides, head: `${l.group}, as ${you}`, beats: fromText(l.idea, l.steps[0].before) };
     // A training run shows the record until the learner's first move.
     const opening = S.mode === 'drill' && !S.hints && !S.msg && !l.steps.slice(0, S.at).some(v => owns(l, v));
@@ -663,9 +707,9 @@
   function onward(ms) {
     if (!prefs.auto || tryLine) return;
     // Looking back at an earlier move, it plays on from there. In practice only when asked to: a look back is not cut short.
-    if (past() ? !S.roll && (S.mode !== 'learn' || S.peek >= 0) : S.mode !== 'learn' || S.msg || !['intro', 'ask', 'why', 'opp'].includes(S.phase)) return;
+    if (past() ? !S.roll && (S.mode !== 'learn' || S.peek >= 0) : S.mode !== 'learn' || S.msg || !['intro', 'lead', 'ask', 'why', 'opp'].includes(S.phase)) return;
     clearTimeout(timer);
-    timer = setTimeout(() => (drag || S.sel >= 0 ? onward(1000) : next()), ms);
+    timer = setTimeout(() => (drag || S.sel >= 0 || replay !== null ? onward(1000) : next()), ms);
   }
   function setAuto() {
     if (tryLine) closeTry();
@@ -689,7 +733,7 @@
       return Voice.busy ? undefined : onward(1200);
     }
     beat = -1;
-    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); heard = { key: t.key, at: Date.now() }; return onward(reading); }
+    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); drawBeat(); heard = { key: t.key, at: Date.now() }; return onward(reading); }
     if (!Voice.touched && !asked) return;
     heard = { key: t.key, at: Date.now(), aloud: true };
     const mute = asked ? -1 : list.findIndex(b => b.mute);
@@ -702,6 +746,7 @@
         onward(450);
       },
     });
+    drawBeat(); // the arrows wait for their sentence
   }
   // ---------- drawing ----------
   let around = false; // practice of both sides, seen from Black's side
@@ -712,8 +757,8 @@
   function drawBoard(moved) {
     // While a named move is shown, the board is its position, and no piece can be picked up.
     const tried = tryLine && L.along(tryLine.base, tryLine.moves.slice(0, tryLine.k));
-    const n = shown(), s = tried ? tried.at(-1) : stateAt(n), last = tried ? tryLine.moves[tryLine.k - 1].m : n ? line().steps[n - 1].m : null, x = !tried && live() ? step() : null;
-    const myTurn = !tried && live() && S.peek < 0 && mine() && S.phase !== 'why', focus = document.activeElement?.dataset?.i;
+    const n = replay ?? shown(), s = tried ? tried.at(-1) : stateAt(n), last = tried ? tryLine.moves[tryLine.k - 1].m : n ? line().steps[n - 1].m : null, x = !tried && live() ? step() : null;
+    const myTurn = !tried && replay === null && live() && S.peek < 0 && mine() && S.phase !== 'why', focus = document.activeElement?.dataset?.i;
     const to = !tried && live() && S.peek < 0 ? goes(S.sel) : [], own = tried ? '' : early() ? line().side : myTurn && !S.pre.length ? s.turn : '';
     const board = !tried && live() && S.peek < 0 ? premoved(s).board : s.board, blue = new Set(S.pre.flatMap(p => [p.from, p.to]));
     let html = '';
@@ -774,19 +819,29 @@
       return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${dark ? '#24102b' : '#fff'}" stroke="${dark ? '#fff' : INK[m.kind]}" stroke-width=".045"/><text x="${cx}" y="${cy}" dy="${r * .48}" text-anchor="middle" font-size="${r * 1.42}" font-weight="700" fill="${dark ? '#fff' : '#24102b'}">${m.n}</text>`;
     })).join('');
   }
+  // The opening a branch leads to, written in the square its arrow points at, on the side away from where it comes.
+  function names(list) {
+    return list.filter(m => m.name).map(m => {
+      const [[, ay], [bx, by]] = m.path.map(i => place(i).map(v => v + .5));
+      const rows = m.name.replace('Counterattack', 'Counter- attack').split(' ').reduce((all, w) => (all.length && `${all.at(-1)} ${w}`.length <= 8 ? [...all.slice(0, -1), `${all.at(-1)} ${w}`] : [...all, w]), []);
+      const size = rows.length > 2 ? .21 : .23, h = rows.length * size * 1.1 + .07, top = by < ay ? by - .48 : by > ay ? by + .48 - h : by - h / 2;
+      return `<rect x="${bx - .48}" y="${top}" width=".96" height="${h}" rx=".09" fill="${INK.other}" stroke="#fff" stroke-width=".035"/>` + rows.map((t, k) =>
+        `<text x="${bx}" y="${top + .035 + size * (k * 1.1 + .86)}" text-anchor="middle" font-size="${size}" font-weight="700" fill="#fff"${t.length * size * .56 > .9 ? ' textLength=".9" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(t)}</text>`).join('');
+    }).join('');
+  }
   // Draws what is being said, or everything in the text when nobody is speaking.
   function drawBeat() {
     if (tryLine) return void ($('marks').innerHTML = playArrow(tryLine.moves[tryLine.k - 1].m));
     if (S.peek >= 0) return void ($('marks').innerHTML = playArrow(line().steps[S.peek].m));
     const t = S.msg && live() && S.phase === 'ask' && (S.msg.marks || S.mode !== 'drill') ? S.msg.marks || [] : null;
-    const list = only || t || (beat >= 0 ? beats[beat]?.marks || [] : beats.flatMap(b => b.marks).filter(m => !m.quiet)), seen = new Set();
+    const list = only || t || (beat >= 0 ? beats[beat]?.marks || [] : Voice.busy ? [] : beats.flatMap(b => b.marks).filter(m => !m.quiet)), seen = new Set();
     const x = live() && S.phase === 'ask' && mine() ? step() : null, arrow = x && (S.mode === 'learn' || S.show > 1) && !only;
     // Squares at the bottom, then arrows from longest to shortest, so a short arrow is never hidden under a long one.
     const order = { spot: 0, weak: 0, other: 1, move: 1, guard: 2, attack: 3, xray: 3 };
     const square = m => m.kind === 'spot' || m.kind === 'weak', length = m => m.path.slice(1).reduce((n, b, k) => n + Math.hypot(b % 8 - m.path[k] % 8, (b >> 3) - (m.path[k] >> 3)), 0);
-    const drawn = list.filter(m => { const k = m.kind + m.path + (m.n || ''); return !seen.has(k) && seen.add(k); }).sort((a, b) => square(b) - square(a) || length(b) - length(a) || order[a.kind] - order[b.kind]);
+    const drawn = list.filter(m => { const k = m.kind + m.path + (m.n || '') + (m.name || ''); return !seen.has(k) && seen.add(k); }).sort((a, b) => square(b) - square(a) || length(b) - length(a) || order[a.kind] - order[b.kind]);
     const numbered = drawn.filter(m => m.n).length > 1 ? drawn.filter(m => m.n) : [];
-    $('marks').innerHTML = (arrow ? playArrow(x.m) : '') + drawn.map(drawMark).join('') + numbers(numbered);
+    $('marks').innerHTML = (arrow ? playArrow(x.m) : '') + drawn.map(drawMark).join('') + numbers(numbered) + names(drawn);
     $('coach').classList.toggle('saying', beat >= 0 && !beats[beat]?.silent);
     $('coach').querySelectorAll('.s').forEach(e => {
       const on = +e.dataset.k === beat;
@@ -808,6 +863,7 @@
     const { base, line: moves } = beats[b].parts[p];
     clearTimeout(timer);
     clearTimeout(tryTimer);
+    stopLead();
     Voice.stop();
     beat = -1;
     only = null;
@@ -890,6 +946,7 @@
   }
   function draw(moved) {
     const l = line(), n = shown();
+    stopLead();
     tryLine = null;
     clearTimeout(tryTimer);
     $('boardwrap').classList.remove('trying');
@@ -946,10 +1003,10 @@
   }
   function drawAuto() {
     const b = $('auto'), t = prefs.auto ? 'Stop auto play' : 'Auto play';
-    b.disabled = both(line()); // you play every move there
-    b.setAttribute('aria-pressed', prefs.auto && !b.disabled);
+    b.hidden = S.mode === 'drill'; // practice always plays the other side's moves by itself
+    b.setAttribute('aria-pressed', prefs.auto);
     b.title = t;
-    b.querySelector('path').setAttribute('d', prefs.auto && !b.disabled ? 'M8.500 6v12M15.500 6v12' : 'M8 5.500v13l10.500-6.500z');
+    b.querySelector('path').setAttribute('d', prefs.auto ? 'M8.500 6v12M15.500 6v12' : 'M8 5.500v13l10.500-6.500z');
   }
   function drawVoice(sound) {
     $('voice').hidden = Voice.drawn;
@@ -1008,8 +1065,9 @@
   const squareAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq');
   function tap(i) {
     if (tryLine) return closeTry();
+    if (replay !== null) { stopLead(); return drawBoard(); } // a tap shows the first moves all played
     if (!live() || S.peek >= 0) return look(Infinity);
-    if (['intro', 'why', 'advice'].includes(S.phase) && !mine()) return next();
+    if (['intro', 'lead', 'why', 'advice'].includes(S.phase) && !mine()) return next();
     const p = onBoard()[i], pre = early(), queued = S.pre.length > 0;
     if (!mine() && !pre && !queued) return;
     if (pre && S.sel >= 0 && goes(S.sel).includes(i)) return move(S.sel, i);
@@ -1065,10 +1123,10 @@
 
   // Back and forward stop at every move, the other side's too. The lesson's own screen stands for the
   // last move only while it explains that move; otherwise that move gets a step of its own.
-  const top = () => (S.at && !['why', 'opp'].includes(S.phase) ? S.at + 1 : S.at);
+  const top = () => (S.at && !['why', 'opp', 'lead'].includes(S.phase) ? S.at + 1 : S.at);
   // Going forward to where the line is also brings the other side's move, if that is what comes next.
-  const look = (n, on) => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); if (live()) S.roll = false; if (live() && S.phase === 'wait' && (on || prefs.auto || !step())) return theirs(); show(); };
-  $('prev').onclick = () => tryLine ? stepTry(-1) : look(S.peek >= 0 && S.phase !== 'end' ? Infinity : (live() && S.peek < 0 ? top() : shown()) - 1);
+  const look = (n, on) => { clearTimeout(timer); S.sel = -1; S.pre = []; S.view = n >= top() ? -1 : Math.max(0, n); if (live()) S.roll = false; if (live() && S.phase === 'wait' && (on || playing() || !step())) return theirs(); show(); };
+  $('prev').onclick = () => tryLine ? stepTry(-1) : look(S.peek >= 0 && S.phase !== 'end' ? Infinity : whole((live() && S.peek < 0 ? top() : shown()) - 1, true));
   $('main').onclick = () => (tryLine ? stepTry(1) : next());
   // Left and right do what Back and Forward do, but never leave a finished line: a held key would start the next one.
   addEventListener('keydown', e => {
@@ -1101,7 +1159,7 @@
       S.sel = -1;
       S.pre = [];
       S.peek = S.peek === +miss ? -1 : +miss;
-      if (S.peek < 0 && S.phase === 'wait' && prefs.auto) return theirs();
+      if (S.peek < 0 && S.phase === 'wait' && playing()) return theirs();
       draw();
       c.scrollTop = top;
       return $('coach').querySelector(`[data-miss="${miss}"]`).focus({ preventScroll: true });
@@ -1128,11 +1186,25 @@
   $('home-back').onclick = () => goHome();
 
   // ---------- screens ----------
-  // The app opens on My journey. A lesson takes the screen; going back, or the browser's back button,
-  // returns to the top of it, where the Next card is.
+  // The app opens on My journey, at its top, where the Next card is. A lesson takes the screen; going back, or the
+  // browser's back button, returns to the journey and scrolls down to that lesson.
   function onHome() { return !$('home').hidden; }
+  let glide = 0;
+  function showStop(id) {
+    clearTimeout(glide);
+    glide = setTimeout(() => {
+      const b = $('levels').querySelector(`[data-id="${id}"]`);
+      if (!onHome() || !b) return;
+      const stuck = $('hometop').offsetHeight + $('nextwrap').offsetHeight + b.closest('.level').querySelector('.lv').offsetHeight, r = b.getBoundingClientRect();
+      // Into the middle of what the bars at the top leave free.
+      scrollTo({ top: scrollY + r.top - stuck - Math.max(0, (innerHeight - stuck - r.height) / 2), behavior: calm.matches ? 'auto' : 'smooth' });
+      b.classList.add('here');
+    }, 250);
+  }
   function showHome() {
+    const from = onHome() ? '' : S.id; // not when the app opens: it starts at the top
     clearTimeout(timer);
+    stopLead();
     Voice.stop();
     $('home').hidden = false;
     $('trainer').hidden = true;
@@ -1140,6 +1212,7 @@
     placeMenu();
     drawMap();
     scrollTo(0, 0);
+    if (from) showStop(from);
   }
   function showLesson() {
     if (!onHome()) return;
