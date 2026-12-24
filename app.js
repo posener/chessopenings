@@ -63,7 +63,9 @@
   }
   const noteOf = x => (x.note?.why || x.note?.ask ? x.note : notes.get(x.k)) || {};
   // Where a lesson stands on the map: its level, its short label and why to learn it.
-  const spots = new Map(Course.LEVELS.flatMap((v, n) => v.steps.map(([id, label, why]) => [id, { level: n + 1, label, why }])));
+  const spots = new Map(Course.LEVELS.flatMap((v, n) => [...v.steps, ...(v.bonus || [])].map(([id, label, why]) => [id, { level: n + 1, label, why }])));
+  // The lessons that count: a level's path. Its bonus lessons are extra, and are never suggested as something new.
+  const counted = Course.LEVELS.flatMap(v => v.steps.map(([id]) => id));
   const label = l => spots.get(l.id)?.label || l.name;
   // A line's side is w, b, or wb for practice of both sides, where every move is the player's.
   const both = l => l.side === 'wb', owns = (l, x) => !!x && l.side.includes(x.by);
@@ -93,7 +95,8 @@
         alts.get(y.san).lines.push(x);
       }
     }
-    const others = alts.size > 2 ? [] : [...alts.values()];
+    // Too many to list is left out. The first moves have the most, and there a learner does not need them.
+    const others = alts.size > (i < 2 ? 2 : 4) ? [] : [...alts.values()];
     if (!named && !others.length) return null;
     if (others.length) {
       // Each move shows itself on the board; each name opens its lesson: the first on the journey for the same side.
@@ -552,7 +555,7 @@
   const often = (l, skip) => Object.entries(prog.get(l.id)?.miss || {}).filter(([i, n]) => n > 1 && l.steps[i] && !skip?.has(l.steps[i].k)).sort((a, b) => b[1] - a[1])[0];
   const weak = (l, skip) => prog.get(l.id)?.bad > 2 || !!often(l, skip);
   // The next new lesson: the first one on the path that you have not met.
-  const nextNew = () => LINES.get(Course.LEVELS.flatMap(v => v.steps).find(([id]) => !prog.get(id)?.seen)?.[0]);
+  const nextNew = () => LINES.get(counted.find(id => !prog.get(id)?.seen));
   // Where to hear the reasons again: for practice of both sides, the colour that missed more.
   const lessonOf = (l, missed = S.missed) => (both(l) ? version(l, missed.filter(i => l.steps[i]?.by === 'b').length * 2 > missed.length ? 'b' : 'w') : l);
   // The lesson behind the Learn button of a line that has not been started: its past mistakes choose the colour.
@@ -1036,8 +1039,8 @@
     $('lichess').href = `https://lichess.org/analysis${played ? '/pgn/' + played : ''}?color=${flipped() ? 'black' : 'white'}${played ? '#' + n : ''}`;
   }
   function drawTop() {
-    const due = dueIds().length, won = [...LINES.keys()].filter(id => prog.get(id)?.won).length, a = advice();
-    $('stat').textContent = $('hstat').textContent = `${won} of ${LINES.size} mastered${due ? `, ${due} to go back to` : ''}`;
+    const due = dueIds().length, won = counted.filter(id => prog.get(id)?.won).length, a = advice();
+    $('stat').textContent = $('hstat').textContent = `${won} of ${counted.length} mastered${due ? `, ${due} to go back to` : ''}`;
     $('review').textContent = a.title;
     drawMap(a);
   }
@@ -1050,9 +1053,9 @@
   function drawMap(a = advice()) {
     cols = wide();
     $('next').innerHTML = `<div><h3>${esc(a.title)}</h3><p>${a.rest ? '' : esc(as(a.l)) + '. '}${esc(a.why)}</p></div><div class="go2"><button class="btn" data-go="next">${esc(a.go)}</button>${learned().length ? '<button class="btn plain" data-go="lucky" title="Practice a random opening you have learned">I’m feeling lucky</button>' : ''}</div>`;
-    $('levels').innerHTML = Course.LEVELS.map((v, n) => `<section class="level"><h3 class="lv"><span>Level ${n + 1}: ${esc(v.name)}</span><small>${v.steps.filter(([id]) => prog.get(id)?.won).length} of ${v.steps.length}<span class="vh"> mastered</span></small></h3>${path(v, a)}</section>`).join('');
+    $('levels').innerHTML = Course.LEVELS.map((v, n) => `<section class="level"><h3 class="lv"><span>Level ${n + 1}: ${esc(v.name)}</span><small>${v.steps.filter(([id]) => prog.get(id)?.won).length} of ${v.steps.length}<span class="vh"> mastered</span></small></h3>${path(v.steps, a)}${v.bonus ? `<h4 class="bonus">Bonus: both sides</h4>${path(v.bonus, a)}` : ''}</section>`).join('');
   }
-  function path({ steps }, a) {
+  function path(steps, a) {
     return `<ol style="--cols:${cols}">${steps.map(([id, text], k) => {
         const p = prog.get(id), l = LINES.get(id), row = Math.floor(k / cols), at = k % cols, end = k === steps.length - 1, runs = cleanRuns(p);
         const state = a.l.id === id && !a.rest ? 'now' : p?.seen && isDue(id) ? 'due' : p?.won ? 'done' : p?.seen ? 'seen' : 'new';

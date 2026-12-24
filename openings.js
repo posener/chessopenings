@@ -71,10 +71,36 @@ globalThis.OPENINGS = [
         Rf8 {Black is a pawn down and needs active pieces. <The f-pawn is gone:@f7>, so the f-file is open. | Black is a pawn down and wants active play on the open f-file. | The rook <looks at f2:f8^f2> through <Black's own knight:@f6>. When that knight moves, f2 comes under fire.}
         O-O {<Black is lining up against f2:c5!f2,f8^f2>. Get <the king:@e1> out of <the centre:@d4,@e4,@d5,@e5>. | White moves the king out of the centre, away from the attack on f2. | <The rook and the king both protect f2:f1+f2,g1+f2>, so Black's attack has little to hit.}`,
         plan: { w: 'Develop calmly <with d3:d2-d3> and <Nc3:b1-c3>. You keep the extra pawn, and Black\'s king stays exposed.' } },
+      { name: 'Anti-Fried Liver: meeting 3...h6', key: { w: 'it-h6' },
+        moves: `e4 e5 Nf3 Nc6 Bc4 h6 {White's bishop aims at <f7:c4!f7>, and <Ng5:f3-g5> could add a second attacker. How can Black stop that early? | Black takes <the g5 square:h6+g5> away from White's knight before it can go there. | Now 4.Ng5 would lose the knight to 4...hxg5. | Black may also play 3...Nd4. Then 4.Nxe5 is a trap, as 4...Qg5 attacks the knight and <g2:!g2>. Play 4.Nxd4 instead.}
+        d4 {Black spent a move on a pawn at the edge. How can White use the time? | Black spent a move at the edge of the board, so White opens <the centre:@d4,@e4,@d5,@e5> at once. | <e5 is attacked twice:d4!e5,f3!e5> and <protected once:c6+e5>, and <the c1 bishop:c1-f4> is free.}
+        exd4 {<e5 is attacked twice:d4!e5,f3!e5> and <protected once:c6+e5>. How does Black avoid losing a pawn? | Black takes <on d4:@d4> first, so that no pawn is lost. | White takes back next, and <the centre:@d4,@e4,@d5,@e5> is open for the pieces. | If Black plays 4...d6 instead, simply develop with 5.Nc3.}
+        Nxd4 {<Black has a pawn on d4:!d4>. Which piece takes it back best? | White takes the pawn back with the knight, which stands well in <the centre:@d4,@e4,@d5,@e5>. | <The knight:@d4> covers <b5 and f5:d4+b5,d4+f5>, and White has <the only pawn in the middle:@e4>.}
+        Nxd4 {<White's knight on d4:@d4> stands in the middle. Can Black trade it off? | Black trades knights, so that White has one attacking piece less. | Only <White's queen:d1-d4> can take back. | If 5...Bc5 instead, 6.Bxf7+ Kxf7 7.Qh5+ Kf8 8.Qxc5+ wins the bishop back and keeps an extra pawn.}
+        Qxd4 {<Black has a knight on d4:!d4>. Win it back. | White takes back with the queen, which lands in <the middle:@d4,@e4,@d5,@e5> of the board. | <The queen:@d4> eyes <g7:d4!g7>, so <the f8 bishop:f8+g7> has to stay and guard it.}
+        d6 {<White's queen:@d4> looks at <g7:d4!g7> and rules the middle. How can Black start to get pieces out? | Black makes a solid pawn move that opens a way for <the c8 bishop:c8-e6>. | <The pawn:@d6> takes <c5 and e5:d6+c5,d6+e5> away from White's pieces. | If 6...Nf6 instead, 7.e5 attacks the knight. If 6...c5, 7.Qd5 threatens mate on <f7:!f7> and attacks <c5:@c5>.}
+        Nc3 {<The b1 knight:@b1> is still at home. Which square supports the centre from there? | White develops and <protects e4:c3+e4>. | <Knight and queen both protect e4:c3+e4,d4+e4>, and <the c1 bishop:@c1> comes next.}
+        Nf6 {Black is behind in development. Which piece can come out with a threat? | Black develops and <attacks e4:f6!e4>. | <White's knight and queen protect e4:c3+e4,d4+e4>, so White can keep developing.}
+        Bf4 {<The c1 bishop:@c1> is still at home. Where does it put the most pressure? | White brings the bishop out to press on <d6:f4!d6>, the pawn that holds Black's game together. | With the bishop out, White can <castle long:e1-c1> next.}
+        Be7 {<Black's king:@e8> wants to leave the middle. Which piece stands in the way? | Black is free to move this bishop, as <the f6 knight:@f6> now blocks <the queen's line to g7:d4^g7>. | Black can <castle:e8-g8> on the next move.}
+        O-O-O {<The king:@e1> and <the a1 rook:@a1> can both be put to better use with one move. Which side? | White castles long, which also brings a rook to <the d-file:@d1,@d2,@d3>. | <Queen and bishop both press on d6:d4!d6,f4!d6>, and White is ahead in development.}`,
+        plan: { w: 'Once Black <castles:e8-g8>, push <the h-pawn:h2-h4> toward the king, and look for <e5:e4-e5> to open the centre.' } },
+      { name: 'Paris Defence: meeting 3...d6', key: { w: 'it-d6' },
+        moves: `e4 e5 Nf3 Nc6 Bc4 d6 {How can Black hold <e5:@e5> with a pawn and let a bishop out at the same time? | Black <protects e5 with a pawn:d6+e5> and opens a way for <the c8 bishop:c8-g4>. | <The pawn:@d6> shuts in <the f8 bishop:@f8>, so Black has less room but a solid position.}
+        d4 {Black played quietly. What is the best way to take more room? | White takes <the centre:@d4,@e4,@d5,@e5> while Black is not ready to fight for it. | <e5 is attacked twice:d4!e5,f3!e5>, and <the c1 bishop:c1-g5> is free.}
+        Bg4 {<e5 is attacked twice:d4!e5,f3!e5>. How can Black hold back one of the attackers? | Black pins <the f3 knight:@f3>, one of the attackers of e5, to <the queen:@d1>. | If <the knight moves:g4^d1>, the bishop can take the queen. | If 4...exd4 instead, take back with 5.Nxd4, much as against 3...h6.}
+        h3 {<The knight is pinned:g4^d1>. How can White make the bishop decide? | White asks the bishop at once whether to trade or to step back. | <The pawn attacks the bishop:h3!g4>, which has to take <on f3:g4-f3> or move away.}
+        Bxf3 {<The bishop is attacked:h3!g4>. Trade it or keep it? | Black gives up the bishop for the knight, which was fighting for <e5:@e5>. | <White's queen:d1-f3> takes back next. | If 5...Bh5 instead, play 6.g4 Bg6 7.d5 and <the c6 knight:@c6> has to leave.}
+        Qxf3 {<The bishop on f3:!f3> took a knight. Which piece takes back best? | White takes back with the queen, which lines up with <the bishop:@c4> against f7. | <Queen and bishop both attack f7:f3!f7,c4!f7>, so White threatens 7.Qxf7, checkmate.}
+        Nf6 {White threatens <mate on f7:f3!f7,c4!f7>. How can Black stop it and develop? | Black brings out a knight that blocks <the queen's line to f7:f3~f7>. | The mate threat is gone, and <the knight also attacks e4:f6!e4>. | Taking the pawn with 6...Nxd4 is a mistake: White mates with 7.Qxf7.}
+        d5 {<The c6 knight:@c6> presses on the centre. How can White push it back and gain space? | White pushes the pawn to chase the knight and take more room. | <The pawn attacks the knight:d5!c6>, which has to move.}
+        Ne7 {<The knight is attacked:d5!c6>. Which square keeps it useful? | Black moves the knight to e7, from where it can go <on to g6:e7-g6>. | <Both black knights look at d5:e7!d5,f6!d5>.}
+        Nc3 {<Two black knights look at d5:e7!d5,f6!d5>. Which developing move helps that pawn? | White develops the last knight and protects <d5 and e4:c3+d5,c3+e4>. | <d5 has three protectors:c3+d5,c4+d5,e4+d5>, and <the c1 bishop:c1-e3> comes next.}`,
+        plan: { w: 'Black has little room. Finish with <Be3:c1-e3> and <castle:e1-g1>, then push <a4:a2-a4> to take space on the queenside.' } },
     ],
   },
   {
-    name: 'Other 1.e4 e5 openings', first: 'Ruy Lopez, Scotch, King’s Gambit, Vienna, Petrov, Philidor',
+    name: 'Other 1.e4 e5 openings', first: 'Ruy Lopez, Scotch, King’s Gambit, Vienna, Petrov, Philidor, Four Knights, Bishop’s Opening, Centre Game',
     white: 'White goes after the e5 pawn, directly or by removing what protects it, and tries to get d4 in.',
     black: 'Black protects e5 or hits back at e4, develops quickly, and gives a pawn back when that frees the pieces.',
     lines: [
@@ -182,6 +208,46 @@ globalThis.OPENINGS = [
         c6 {White's knights could jump to <b5 and d5:d4-b5,c3-d5>. | Black stops White's knights from jumping to <b5 and d5:c6+b5,c6+d5>. | <The queen also has a diagonal out:d8-a5>.}
         O-O-O {Now <the king:@e1> and <a rook:@a1> can both move to useful places. | White castles long, bringing <the rook:@d1> opposite <the d6 pawn:@d6>. | <The kings:@c1,@g8> are on opposite sides, so both sides will push pawns at the other king.}`,
         plan: { w: 'Support <the centre:@d4,@e4,@d5,@e5> <with f3:f2-f3>, then push <the g-pawn:g2-g4> and <the h-pawn:h2-h4> at Black\'s king.', b: 'Push back on the other side <with b5:b7-b5> to chase <the c3 knight:@c3>, and open the centre <with d5:d6-d5>.' } },
+      { name: 'Four Knights', key: { b: 'e5-four' },
+        moves: `e4 e5 Nf3 Nc6 Nc3 {<The e4 pawn:@e4> could use a protector. Which piece can give it one? | White brings out the other knight and protects e4. | <The knight protects e4:c3+e4> and also <watches d5:c3+d5>.}
+        Nf6 {<e4 is held only by the new knight:c3+e4>. Which developing move attacks it? | Black develops the same way and attacks e4. | <The knight attacks e4:f6!e4>. Both sides now have two knights out.}
+        Bc4 {<f7:@f7> is protected only by the king. Which piece can aim there? | White brings the bishop out toward f7. | <The bishop aims at f7:c4!f7>, but <a pawn on d5:d7-d5> could soon attack it. | If 4.Bb5 instead, answer 4...Bb4. Against 4.d4, take with 4...exd4.}
+        Nxe4 {A pawn fork can win a piece back here. Which capture sets it up? | Black takes the e4 pawn, knowing that <d5:d7-d5> will win the piece back. | If 5.Nxe4, then 5...d5 attacks <the c4 bishop:@c4> and the knight at once.}
+        Nxe4 {<The knight on e4:!e4> has taken a pawn. Take it. | White takes the knight back. | For the moment White has a knight for a pawn, but <the d-pawn:d7-d5> is ready to fork two pieces. | If 5.Bxf7+ instead, take with 5...Kxf7 and meet 6.Nxe4 with 6...d5.}
+        d5 {<The bishop and the knight:@c4,@e4> stand where one pawn could attack both. Find the fork. | Black forks the two pieces and wins one of them back. | <The pawn attacks both:d5!c4,d5!e4>, and <the queen supports it:d8+d5>.}
+        Bxd5 {<The pawn on d5:!d5> attacks two pieces. Which piece can take it? | White takes the pawn with the bishop, the reply seen most often. | <The queen can take the bishop:d8-d5>. | If 6.Bd3 or 6.Bb5 instead, take the knight with 6...dxe4.}
+        Qxd5 {<White's bishop on d5:!d5> can be taken. Which piece does it? | Black takes the bishop with the queen, and the material is level again. | <The queen:@d5> stands in the middle and <attacks the e4 knight:d5!e4>.}
+        Nc3 {<The e4 knight:!e4> is attacked by the queen. Where can it go with a threat of its own? | White saves the knight and attacks the queen at the same time. | <The queen has to move:c3!d5>.}
+        Qd6 {<The queen is attacked:c3!d5>. Where is it safe and still useful? | Black moves the queen to a safe square that is still close to the middle. | <The queen protects e5:d6+e5>, and <the c8 bishop can come out:c8-e6>.}
+        O-O {<White's king:@e1> is still in the middle. | White gets the king safe. | <The rook can come to e1:f1-e1>. | If 8.d3 instead, develop the same way with 8...Be6.}
+        Be6 {<The c8 bishop:@c8> is still at home. Which square also clears the way to castle long? | Black develops the bishop and makes room on c8. | Black can <castle long:e8-c8> next, and has <two bishops:@e6,@f8> in an open position.}`,
+        plan: { b: '<Castle long:e8-c8>, develop <the f8 bishop:f8-e7>, and use the two bishops and the open lines to attack.' } },
+      { name: 'Bishop’s Opening', key: { b: 'e5-bishop' },
+        moves: `e4 e5 Bc4 {<f7:@f7> is only protected by the king. Which piece can aim there first? | White develops the bishop toward f7 at once. | <The bishop aims at f7:c4!f7>, and <the queen could join it from h5:d1-h5>.}
+        Nf6 {<e4 has no protector:!e4>. Which developing move attacks it? | Black attacks e4 and keeps the queen out of <h5:f6+h5>. | <The knight attacks e4:f6!e4>, so White has to look after that pawn.}
+        d3 {<e4 is attacked:f6!e4>. Which pawn can protect it and let a bishop out? | White protects e4 and opens a way for the c1 bishop. | <e4 is held:d3+e4>, and <the c1 bishop:c1-g5> is free. | If 3.Nf3 instead, 3...Nc6 gives the Two Knights. Against 3.Nc3, 3...Nc6 is good too.}
+        c6 {<The bishop on c4:@c4> is White's best piece. Which quiet pawn move prepares to hit it? | Black prepares <d5:d7-d5>, which will attack the bishop and take the centre. | <The c6 pawn supports d5:c6+d5>, so Black can strike there next.}
+        Nf3 {<e5:@e5> can be attacked with a developing move. Which one? | White develops and attacks e5. | <The knight attacks e5:f3!e5>, which has no protector. | If 4.Bg5 instead, play 4...d5 all the same.}
+        d5 {<e5 is attacked:f3!e5>. Can Black leave that and hit something bigger? | Black strikes in the centre and attacks the bishop and e4. | <The pawn attacks both:d5!c4,d5!e4>. If 5.Nxe5, then 5...dxc4 takes the bishop.}
+        Bb3 {<The bishop is attacked:d5!c4>. Which retreat keeps it useful? | White steps back and keeps the bishop on the same diagonal. | <The bishop still looks at f7:b3^f7> through the d5 pawn. | If 5.exd5 instead, take back with 5...cxd5.}
+        Bd6 {<e5 is attacked:f3!e5> and <no black piece protects it:!e5>. Which developing move protects it? | Black protects e5 with the bishop and gets ready to <castle:e8-g8>. | <e5 is protected:d6+e5>, and Black has <two pawns in the centre:@d5,@e5>.}
+        O-O {<White's king:@e1> should move to safety. | White gets the king safe. | <The rook can come to e1:f1-e1>. | If 6.exd5 instead, take back with 6...cxd5.}
+        O-O {<Black's king:@e8> is still in the middle. Where is it safest? | Black castles before the centre opens. | <Both kings are safe:@g1,@g8>, and Black has an equal share of the centre.}`,
+        plan: { b: 'Keep <the two centre pawns:@d5,@e5>, then develop <the knight to d7:b8-d7> and <a rook to e8:f8-e8>.' } },
+      { name: 'Centre Game', key: { b: 'e5-centre' },
+        moves: `e4 e5 d4 {White can open the middle at once. Which pawn does that? | White opens <the centre:@d4,@e4,@d5,@e5> right away. | <e5 is attacked:d4!e5>, and Black has to decide what to do.}
+        exd4 {<e5 is attacked:d4!e5>. Trade or protect? | Black takes <on d4:@d4> and draws White's queen out early. | Only <the queen:d1-d4> can take back at once.}
+        Qxd4 {<Black has a pawn on d4:!d4>. Which piece takes it back? | White takes back with the queen, which comes out very early. | <The queen:@d4> is strong in the middle, but pieces can chase it. | If 3.c3 instead, answer 3...d5. Against 3.Nf3, 3...Nc6 gives the Scotch.}
+        Nc6 {<White's queen:@d4> is out early. Which developing move attacks it? | Black develops and attacks the queen. | <The knight attacks the queen:c6!d4>, so White has to spend a move.}
+        Qe3 {<The queen is attacked:c6!d4>. Which square keeps an eye on e4? | White moves the queen to a square from where it protects e4. | <The queen protects e4:e3+e4>, but it blocks <the c1 bishop:c1~f4>.}
+        Nf6 {<e4 is protected only by the queen:e3+e4>. Which developing move attacks it? | Black develops and attacks e4. | <The knight attacks e4:f6!e4>. Black is ahead in development, as the queen has moved twice.}
+        Nc3 {<e4 is attacked:f6!e4>. Protect it with a developing move. | White develops and protects e4. | <Knight and queen protect e4:c3+e4,e3+e4>, and White would like to <castle long:e1~c1>. | If 5.e5 instead, jump with 5...Ng4, which attacks the queen and the pawn.}
+        Bb4 {<The c3 knight:@c3> protects e4. How can Black take that job away? | Black pins the knight to the king. | <The pinned knight:b4^e1> cannot move, so it cannot take back on e4.}
+        Bd2 {<The c3 knight is pinned:b4^e1>. Which move breaks the pin and helps White castle long? | White puts a bishop between the knight and the king. | <The knight:@c3> is free again, and White is ready to <castle long:e1-c1>.}
+        O-O {<Black's king:@e8> is still in the middle. Get it safe and bring a rook toward the centre. | Black castles, so that <a rook can come to e8:f8-e8>. | On e8 the rook would face <White's queen:@e3> and <the e4 pawn:@e4>.}
+        O-O-O {<White's king:@e1> has to leave the middle. Which side is open? | White castles long, which also puts a rook on <the d-file:@d1,@d2,@d3>. | <The kings:@c1,@g8> are on opposite sides, so both sides will push pawns.}
+        Re8 {<The e4 pawn:@e4> and <White's queen:@e3> stand on the same file. Which piece belongs there? | Black brings the rook to the open e-file, facing the queen behind the e4 pawn. | <Rook and knight both attack e4:e8!e4,f6!e4>, and <the queen stands behind it:e8^e3>.}`,
+        plan: { b: 'Keep pressing on <e4:e8!e4,f6!e4>, then free the last bishop with <d6:d7-d6>.' } },
     ],
   },
   {
@@ -192,7 +258,7 @@ globalThis.OPENINGS = [
       { name: 'Alapin with 2...d5', key: { w: 'sic-d5', b: 'sic-d5~b' },
         moves: `e4 c5 {White wants pawns on <e4 and d4:d2-d4>. Make the second one difficult, without copying. | Black <covers d4:c5+d4> without copying White. | If 2.d4, 2...cxd4 swaps a side pawn for a centre pawn. This is the most popular answer to 1.e4.}
         c3 {White still wants <d4:@d4>, with a pawn ready to take back. | White prepares d4, with <a pawn to take back:c3+d4>. | But <the b1 knight:b1~c3> cannot use <c3:@c3> any more. | White’s usual move is 2.Nf3. A good reply is 2...Nc6, and after 3.d4 cxd4 4.Nxd4, play 4...g6.}
-        d5 {A queen in <the centre:@d4,@e4,@d5,@e5> usually gets chased by a knight from <c3:@c3>. But <a pawn is standing there:@c3>. | Black strikes at once, while White's own pawn stands on the knight's square, <c3:@c3>. | The pawn <attacks e4:d5!e4>, and no knight can chase a black queen on d5. | Against 2...e6 or 2...Nc6 instead, play 3.d4 and keep both centre pawns.}
+        d5 {A queen in <the centre:@d4,@e4,@d5,@e5> usually gets chased by a knight from <c3:@c3>. But <a pawn is standing there:@c3>. | Black strikes at once, while White's own pawn stands on the knight's square, <c3:@c3>. | The pawn <attacks e4:d5!e4>, and no knight can chase a black queen on d5.}
         exd5 {<e4 is attacked:d5!e4>. | White takes the pawn that attacked e4. | White is a pawn up until Black wins it back.}
         Qxd5 {Black is a pawn down until <d5:@d5> is taken. | Black takes the pawn back with the queen. | She is strong in the centre, as <no knight can reach c3:b1~c3> to chase her.}
         d4 {White still wants a full <centre:@d4,@e4,@d5,@e5>. | White builds <the centre:@d4,@e4,@d5,@e5> with the c3 pawn behind it. | The d-pawn <attacks c5:d4!c5> and frees <the bishop:c1-f4>.}
@@ -208,7 +274,7 @@ globalThis.OPENINGS = [
         Nc3 {<The queen on d5:@d5> has stood in the centre for a long time. | White develops the knight and <attacks the queen:c3!d5>. | The queen, which has stood in the centre for a long time, has to move.}`,
         plan: { w: 'The d4 pawn stands alone, so stay active: put <a rook on e1:f1-e1> and <a knight on e5:f3-e5>.', b: 'Move <the queen to d6:d5-d6> and <castle:e8-g8>. Put <a knight on d5:f6~d5> in front of the isolated pawn, then <attack it:c6!d4>.' } },
       { name: 'Alapin with 2...Nf6', key: { w: 'sic-nf6', b: 'sic-nf6~b' },
-        moves: `e4 c5 c3 Nf6 {White's pawn is on <c3:@c3>, so <no knight can protect e4:b1~c3> from that square. | Black <attacks e4:f6!e4> at once, as White cannot protect it with <a knight on c3:b1~c3>. | <e4 has no protector:!e4>, so White has to act right away. | Against 2...e6 or 2...Nc6 instead, play 3.d4 and keep both centre pawns.}
+        moves: `e4 c5 c3 Nf6 {White's pawn is on <c3:@c3>, so <no knight can protect e4:b1~c3> from that square. | Black <attacks e4:f6!e4> at once, as White cannot protect it with <a knight on c3:b1~c3>. | <e4 has no protector:!e4>, so White has to act right away.}
         e5 {<e4 is attacked:f6!e4>. Protecting it is passive. Push instead. | White pushes the pawn forward instead of protecting it passively. | The pawn <attacks the knight:e5!f6> and takes space.}
         Nd5 {<The knight is attacked:e5!f6>. | Black moves the attacked knight to <the centre:@d4,@e4,@d5,@e5>. | If White chases it with c4, the pawn leaves c3 and no longer <supports the centre:c3+d4>.}
         d4 {Now build the full <centre:@d4,@e4,@d5,@e5>. | White builds the full <centre:@d4,@e4,@d5,@e5>. | The d-pawn <attacks c5:d4!c5> and <supports e5:d4+e5>.}
@@ -223,6 +289,52 @@ globalThis.OPENINGS = [
         dxe5 {<The knight is pinned:b5^e8>, but the pawn can still take. | Black takes on e5 with the pawn, which is not pinned. | The queen's line is open now, and she <attacks d4:d8!d4>.}
         Nxe5 {Take back with a piece that adds pressure. | White takes back with a piece that adds pressure. | The pinned knight is <attacked twice:e5!c6,b5!c6>. White threatens 10.Nxc6 bxc6 11.Bxc6+, hitting the king and the a8 rook.}`,
         plan: { w: '<Castle:e1-g1> and keep pressing on <c6:e5!c6,b5!c6>. White\'s pieces are more active.', b: 'Break the pin <with Bd7:c8-d7>, trade pieces, and then go after <the isolated d4 pawn:d8!d4>.' } },
+      { name: 'Alapin with 2...Nc6', key: { w: 'sic-nc6' },
+        moves: `e4 c5 c3 Nc6 {White wants a pawn on <that square:@d4> next. Which piece can watch it while developing? | Black develops a knight that also <guards d4:c6+d4>. | <Pawn and knight both guard d4:c5+d4,c6+d4>.}
+        d4 {Black has two guards on <the key square:c5+d4,c6+d4>. Should White wait or go ahead? | White takes the centre anyway, with <the c3 pawn:c3+d4> ready to take back. | <The queen:d1+d4> protects the new pawn as well.}
+        cxd4 {<White has a pawn on d4:!d4>. Which trade suits Black? | Black trades a side pawn for one of White's centre pawns. | <The c3 pawn:c3!d4> takes back next, and White keeps two pawns in the centre.}
+        cxd4 {<Black has a pawn on d4:!d4>. Take it back and keep the centre. | White takes back and has two pawns side by side in <the centre:@d4,@e4,@d5,@e5>. | <c3 is free for the knight:b1-c3>.}
+        d5 {White has <two centre pawns:@d4,@e4>. How can Black hit them before White settles? | Black strikes at e4 before White can build on the centre. | <The pawn attacks e4:d5!e4>, and <the c8 bishop is free:c8-g4>. | Against 4...e6, 4...d6 or 4...g6 instead, play 5.Nc3.}
+        exd5 {<e4 is attacked:d5!e4>. Trade it or push past? | White trades the attacked pawn. | White is <a pawn up:@d5> until Black takes it back.}
+        Qxd5 {<White's pawn on d5:!d5> is extra. Which piece takes it back? | Black wins the pawn back with the queen. | <Queen and knight both attack d4:d5!d4,c6!d4>.}
+        Nf3 {Chasing the queen with <a knight on c3:b1-c3> at once would drop <the d4 pawn:!d4>. Which move protects it? | White <protects d4:f3+d4> first, and can chase the queen later. | <Knight and queen both protect d4:f3+d4,d1+d4>, and <c3 is ready for the other knight:b1-c3>.}
+        Bg4 {<The f3 knight:@f3> protects d4. How can Black make it less useful? | Black pins the knight that protects d4. | While <the knight is pinned:g4^d1>, moving it would give up the queen. | If 6...Nf6 or 6...e5 instead, chase the queen with 7.Nc3.}
+        Be2 {<The knight is pinned:g4^d1>. Which quiet developing move takes care of that? | White puts the bishop between the knight and the queen. | <The knight:@f3> is free again, and White is ready to <castle short:e1-g1>.}
+        e6 {<The f8 bishop:@f8> is shut in. Which pawn move lets it out? | Black opens a way for <the f8 bishop:f8-c5>. | <The pawn:@e6> also protects <the queen:e6+d5>. | If 7...Bxf3 8.Bxf3 Qxd4, then 9.Bxc6+ bxc6 10.Qxd4 wins the queen.}
+        O-O {<The king:@e1> is still in the middle. Get it safe first. | White gets the king safe before the centre opens. | <The rook can come to e1:f1-e1>.}
+        Nf6 {<The g8 knight:@g8> should come out. Where does it help the queen? | Black develops and gives the queen another protector. | <The knight supports the queen:f6+d5>, and Black is close to <castling:e8~g8>.}
+        Nc3 {<d4 is safe now:f3+d4,d1+d4>. Which developing move attacks something? | White brings out the last knight and <attacks the queen:c3!d5>. | The queen has to move, so White gains time, with <only one bishop:@c1> left at home.}`,
+        plan: { w: 'The d4 pawn stands alone, so stay active: <a bishop on e3:c1-e3>, <a knight on e5:f3-e5> and <a rook on e1:f1-e1>.' } },
+      { name: 'Alapin with 2...d6', key: { w: 'sic-d6' },
+        moves: `e4 c5 c3 d6 {White wants <d4:@d4> next. How can Black get ready to fight back in the centre? | Black prepares a solid set-up and opens a way out for the c8 bishop. | <The pawn:@d6> guards <e5:d6+e5>, and <the c8 bishop can come out:c8-g4>.}
+        d4 {Black played quietly. What was the c3 pawn preparing? | White takes the centre, with <the c3 pawn:c3+d4> ready to take back. | <The two pawns:@d4,@e4> give White space, and <the c1 bishop:c1-g5> is free.}
+        cxd4 {<White's two centre pawns:@d4,@e4> look strong. Which capture takes one away? | Black trades the c-pawn for White's d-pawn. | <The c3 pawn:c3!d4> takes back next, and <the c-file:@c4,@c5,@c6> opens.}
+        cxd4 {<Black has a pawn on d4:!d4>. Which piece takes it back? | White takes back with the pawn and keeps two pawns side by side. | White has <the centre:@d4,@e4,@d5,@e5>, and <c3 is free for the knight:b1-c3>.}
+        Nf6 {White's centre looks strong. Which developing move attacks part of it? | Black develops and <attacks e4:f6!e4> at once. | <e4 has no protector:!e4>, so White has to act. | If 4...Nc6, 4...e6 or 4...g6 instead, play 5.Nc3 as well.}
+        Nc3 {<e4 is attacked:f6!e4> and has no protector. Protect it with a developing move. | White protects e4 and develops at the same time. | <The knight guards e4 and d5:c3+e4,c3+d5>.}
+        g6 {<The f8 bishop:@f8> needs a way out. Which diagonal puts pressure on White's centre? | Black makes <room on g7:f8-g7> for the bishop. | From <g7:@g7> the bishop will aim at <d4:@d4>. | If 5...a6, 5...e6 or 5...Nc6 instead, develop the same way with 6.Nf3.}
+        Nf3 {<The black bishop:@f8> is heading for g7 to aim at d4. Add a protector with a developing move. | White develops and protects d4 before the bishop arrives. | <d4 is held:f3+d4,d1+d4>.}
+        Bg7 {<The g-pawn:@g6> has made room. Which piece goes there? | Black puts the bishop on its long diagonal. | Only <Black's own knight:@f6> stands between the bishop and <d4:g7^d4>.}
+        Be2 {<The king:@e1> wants to get out of the middle. Which bishop move clears the way without blocking anything? | White brings the bishop to a quiet square, so that the king can leave the middle. | White can <castle short:e1-g1> next.}
+        O-O {<Black's king:@e8> is still in the middle. Where is it safest? | Black castles, putting the king behind <the g7 bishop:@g7>. | <The king:@g8> is safe for now.}
+        O-O {<White's king:@e1> should leave the middle too. | White gets the king safe before the centre opens. | White has <a big centre:@d4,@e4>, with <Be3:c1-e3> and <h3:h2-h3> to come.}`,
+        plan: { w: 'Support the centre with <Be3:c1-e3>, stop <a bishop coming to g4:c8-g4> with <h3:h2-h3>, then bring <the queen to d2:d1-d2>.' } },
+      { name: 'Alapin with 2...e6', key: { w: 'sic-e6' },
+        moves: `e4 c5 c3 e6 {White wants <d4:@d4> next. How can Black get a pawn ready to fight back? | Black gets ready to strike with d5 and to <take back with a pawn:e6+d5>. | Black is ready for <d5:d7-d5>, the same idea as in the French.}
+        d4 {Black is getting ready to strike. What was the c3 pawn preparing? | White takes the centre first, with <the c3 pawn:c3+d4> ready to take back. | <The d-pawn attacks c5:d4!c5> and gives White space.}
+        cxd4 {<White's d4 pawn:!d4> can be traded. Why would Black do that? | Black trades the c-pawn for White's d-pawn. | <The c3 pawn:c3!d4> takes back next. | If 3...d5 instead, push 4.e5: this is the French Advance.}
+        cxd4 {<Black has a pawn on d4:!d4>. Take it back and keep two pawns in the centre. | White takes back and keeps two pawns side by side. | White has <the centre:@d4,@e4,@d5,@e5>, and <c3 is free for the knight:b1-c3>.}
+        d5 {White's centre is big. How can Black attack it, now that a pawn on e6 can help? | Black hits e4 at once, with the e6 pawn behind. | <The pawn attacks e4:d5!e4>, and <e6 supports it:e6+d5>.}
+        e5 {<e4 is attacked:d5!e4>. Trade it or push past? | White pushes past instead of trading, and keeps more space. | <The pawn takes f6 from Black's knight:e5+f6>, and <d4 protects it:d4+e5>.}
+        Nc6 {<White's d4 pawn:@d4> is the base of the pawn chain. Which piece can attack it? | Black develops and attacks the base of White's chain. | <The knight attacks d4:c6!d4> and also <eyes e5:c6!e5>. | If 5...Bb4+ instead, block with 6.Nc3.}
+        Nc3 {<d4 is attacked:c6!d4>, and <the b1 knight:@b1> is still at home. Where should it go? | White develops the knight where it attacks d5. | <The queen protects d4:d1+d4>, and <the knight attacks d5:c3!d5>.}
+        Bb4 {<White's knight on c3:@c3> attacks d5. How can Black stop it from moving? | Black pins the knight to the king. | While <the knight is pinned:b4^e1>, it cannot take on d5. | If 6...Nge7 or 6...Qb6 instead, develop with 7.Nf3.}
+        Nf3 {<The c3 knight is pinned:b4^e1>, and <d4 is attacked:c6!d4>. Which developing move helps? | White develops and protects the centre. | <d4 and e5 are held:f3+d4,f3+e5>.}
+        Nge7 {<The g8 knight:@g8> cannot use <f6:e5+f6>. Which road leads it toward d4? | Black brings the knight out by way of e7, to go <on to f5:e7-f5>. | From f5 the knight would attack <d4:@d4> as well.}
+        Bd3 {<The f1 bishop:@f1> is still at home. Which square stops a black knight from landing on f5? | White develops the bishop where it covers f5 and looks toward h7. | <The bishop covers f5:d3+f5> and <aims at h7:d3!h7>.}
+        Bd7 {<The c8 bishop:@c8> is still at home. Get it out and clear a square for a rook. | Black develops and makes room on c8 for a rook. | <The rook can come to c8:a8-c8>.}
+        O-O {<The king:@e1> should leave the middle, which also takes care of <the pin:b4^e1>. | White moves the king off the pinned line. | <The knight can move again:c3-e2>, and <the rook can come to e1:f1-e1>.}`,
+        plan: { w: 'Ask the b4 bishop to decide with <a3:a2-a3>, protect <d4:@d4> with <Be3:c1-e3>, and use the space to attack on the kingside.' } },
     ],
   },
   {

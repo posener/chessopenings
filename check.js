@@ -62,7 +62,7 @@ for (const o of OPENINGS) for (const l of o.lines) {
 for (const [id, k, san] of all) if (!notes.has(k)) say('no reason', id, san);
 
 // Every lesson stands on the map once, and every name belongs to a real line.
-const placed = Course.LEVELS.flatMap(v => v.steps.map(x => x[0]));
+const spots = Course.LEVELS.flatMap(v => [...v.steps, ...(v.bonus || [])]), placed = spots.map(x => x[0]);
 const sideOf = new Map(OPENINGS.flatMap(o => o.lines.flatMap(l => [...'wb'].filter(c => l.key[c]).map(c => [l.key[c], c]))));
 for (const o of OPENINGS) for (const { key } of o.lines) {
   const both = Course.bothKey(key);
@@ -71,6 +71,10 @@ for (const o of OPENINGS) for (const { key } of o.lines) {
   if (placed.indexOf(both) < Math.max(placed.indexOf(key.w), placed.indexOf(key.b))) say('both sides before one of its colours', both);
 }
 for (const k of placed) if (!sideOf.has(k)) say('map has an unknown lesson', k);
+for (const v of Course.LEVELS) {
+  for (const [k] of v.steps) if (sideOf.get(k) === 'wb') say('practice of both sides belongs in a bonus', k);
+  for (const [k] of v.bonus || []) if (sideOf.get(k) !== 'wb') say('only practice of both sides is a bonus', k);
+}
 for (const k of sideOf.keys()) { const n = placed.filter(x => x === k).length; if (n !== 1) say('on the map', n, 'times', k); }
 const paths = OPENINGS.flatMap(o => o.lines.map(l => l.moves.replace(/\{[^}]*\}/g, ' ').trim().split(/\s+/).join(' ')));
 for (const n in Course.NAMES) if (!paths.some(p => (p + ' ').startsWith(n + ' '))) say('name without a line', n);
@@ -78,7 +82,7 @@ for (const p of paths) if (!Object.keys(Course.NAMES).some(n => (p + ' ').starts
 
 // In training, a wrong move that another line plays names both variations, without giving the move away.
 const roads = OPENINGS.flatMap(o => o.lines.flatMap(l => [...'wb'].filter(c => l.key[c]).map(c => ({ id: l.key[c], c, p: l.moves.replace(/\{[^}]*\}/g, ' ').trim().split(/\s+/) }))));
-const label = new Map(Course.LEVELS.flatMap(v => v.steps.map(x => [x[0], x[1]]))), used = new Set(), turns = new Set();
+const label = new Map(spots.map(x => [x[0], x[1]])), used = new Set(), turns = new Set();
 for (const l of roads) for (let i = l.c === 'w' ? 0 : 1; i < l.p.length; i += 2) {
   const pre = l.p.slice(0, i).join(' ');
   for (const x of roads) if (x.p.slice(0, i).join(' ') === pre && x.p[i] && x.p[i] !== l.p[i]) {

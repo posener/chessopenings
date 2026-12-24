@@ -12,8 +12,8 @@ until they stay.
 Words used here:
 
 - **Opening**: a named group, such as the Italian Game.
-- **Line**: one sequence of moves in an opening. There are 33.
-- **Lesson**: a line from one side: White, Black, or both sides. There are 81. Progress is kept for each.
+- **Line**: one sequence of moves in an opening. There are 41.
+- **Lesson**: a line from one side: White, Black, or both sides. There are 89. Progress is kept for each.
 - **Learn** and **Practice**: the two modes. Learn explains each move. Practice asks for the moves.
 
 ## Platform
@@ -32,12 +32,14 @@ Words used here:
 - The app opens here, at the top of the page, and does not scroll by itself. A reload or a link to a
   lesson opens that lesson instead.
 - The top bar has the menu button, the app name, "X of Y mastered" and, when lessons are due,
-  "N to go back to". A lesson is mastered once it was practiced with no mistakes.
+  "N to go back to". A lesson is mastered once it was practiced with no mistakes. Bonus lessons are not
+  counted in "X of Y".
 - The **Next** card says what to do now and why, with one button. **I'm feeling lucky** shows once
   something was learned. It starts practice of a random learned lesson, avoiding the latest ones
   where there is a choice.
-- Below are seven levels. Each is one path of lessons, with White and Black mixed. The level title shows
-  "X of Y" mastered on the right.
+- Below are eight levels. Each is one path of lessons, with White and Black mixed. The level title shows
+  "X of Y" of the path mastered on the right.
+- Under some paths are the level's **bonus** lessons, practice of both sides, on a path of their own.
 - The top bar, the Next card and the level title stay on screen while scrolling.
 - Each stop on a path has a short name, a small pawn icon for the side (White, Black or both) and a state:
   - The new lesson recommended next: highlighted and labelled "Next".
@@ -105,7 +107,7 @@ Then, in a box of its own, where it applies:
   Italian Game."
 - Moves that other lessons play here: "So far it is the X. Other option is: 3...Nf6 for the Y." The move
   can be shown on the board, the name opens that lesson, and grey arrows carry each name. Left out when
-  there are more than two.
+  there are more than four, or more than two on the first move.
 - For the other side's moves, what else is often played instead, and the usual answer.
 
 Until a lesson has been finished once, a comment on the player's own move that was already heard in
@@ -195,7 +197,8 @@ The first of these that applies:
 3. A due lesson. Weak ones first (more than two misses last time, or a move missed again and again), then
    the lowest level, then the longest due. It is offered as a lesson if it was never heard or is weak,
    else as practice. Practice of both sides stays practice.
-4. The next new lesson on the journey, with the reason to learn it.
+4. The next new lesson on a level's path, with the reason to learn it. A bonus lesson is never suggested as
+   new, but once practiced it comes back for review like any other.
 5. Practice of the lesson that is due soonest.
 
 ## Read aloud
@@ -309,8 +312,11 @@ Each move has a note: `{problem | why | after | also}`.
 - A line has a name, a key for each side it is offered from, its moves with notes and a plan for each side.
 - A key is where progress is stored. Never change or reuse one.
 - Every lesson stands on the journey exactly once, with a short label and one sentence on why to learn it.
-- White and Black take turns where they can. Practice of both sides comes after both of its colours.
-- Level 1 gives the Italian as White, 1...e5 against 1.e4 and the Queen's Gambit Declined against 1.d4.
+- White and Black take turns where they can.
+- Level 1 gives the Italian as White, with Black's usual replies, and as Black 1...e5 against 1.e4 and
+  1...d5 against 1.d4. Each later level adds lines as White and defences as Black.
+- Practice of both sides is a bonus, in the level where both of its colours are done. It does not count
+  toward the level.
 - Every line has a variation name, and every variation name belongs to a line. A name shown while
   practicing must not give the move away.
 
