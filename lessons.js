@@ -138,8 +138,11 @@ globalThis.Lessons = (() => {
     return enemy ? 'that is an attack' : null;
   }
 
-  // Splits '{problem | reason}', or '{problem | reason | what else is played here}'.
-  const split = note => { const [a, b, c] = note.split(/\s*\|\s*/); return b === undefined ? { why: a.trim() } : { ask: a.trim(), why: b.trim(), ...(c && { also: c.trim() }) }; };
+  // Splits '{problem | why the move was played | the position after it}', with '| what else is played here' if wanted.
+  const split = note => {
+    const [a, b, c, d] = note.split(/\s*\|\s*/);
+    return b === undefined ? { why: a.trim() } : { ask: a.trim(), why: b.trim(), ...(c && { after: c.trim() }), ...(d && { also: d.trim() }) };
+  };
 
   // Names for moves and text that a voice can say.
   const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -149,7 +152,9 @@ globalThis.Lessons = (() => {
     const who = NAMES[m.piece], twin = m.piece !== 'p' && san.replace(/[+#x=]/g, '').length > 3;
     return `${who[0].toUpperCase()}${who.slice(1)}${twin ? ' from ' + R.name(m.from) : ''} ${m.take ? 'takes' : 'to'} ${R.name(m.to)}${m.promo ? ' and becomes a ' + NAMES[m.promo] : ''}${end}`;
   }
-  const spoken = t => t.replace(/([a-h][1-8]|O-O(-O)?)[+#]/g, '$1').replace(/\b\d+\.(\.\.)?(?=[a-hNBRQKO])/g, '').replace(/\bO-O-O\b/g, 'castles long').replace(/\bO-O\b/g, 'castles short')
+  // Moves that follow one another ("4.Bxc6 dxc6 5.Nxe5") are read with a pause between them.
+  const RUN = /((?:\d+\.(?:\.\.)?[a-h][1-8]|O-O-O|O-O|[KQRBN][a-h]?x?[a-h][1-8]|[a-h]x[a-h][1-8])[+#]?) (?=(?:\d+\.(?:\.\.)?)?(?:O-O|[KQRBN][a-h]?x?[a-h][1-8]|[a-h]x[a-h][1-8]))/g;
+  const spoken = t => t.replace(RUN, '$1, ').replace(/([a-h][1-8]|O-O(-O)?)[+#]/g, '$1').replace(/\b\d+\.(\.\.)?(?=[a-hNBRQKO])/g, '').replace(/\bO-O-O\b/g, 'castles long').replace(/\bO-O\b/g, 'castles short')
     .replace(/\b([a-h])x([a-h])([1-8])\b/g, (_, p, f, r) => `${p.toUpperCase()} takes ${f.toUpperCase()}${r}`)
     .replace(/\b([NBRQK])[a-h]?(x?)([a-h])([1-8])\b/g, (_, p, x, f, r) => `${NAMES[p.toLowerCase()]} ${x ? 'takes ' : ''}${f.toUpperCase()}${r}`)
     .replace(/\b([a-h])([1-8])\b/g, (_, f, r) => f.toUpperCase() + r).replace(/\b([a-h])-(pawn|file)/g, (_, f, w) => `${f.toUpperCase()} ${w}`).replace(/’/g, "'");

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Chess opening trainer</title>
-<meta name="claude:search" content="An interactive chess opening teacher with a playable board. For every move it states the problem in the position, explains why the move solves it, draws that reasoning on the board with red, blue and green arrows, and can read it aloud. Covers 33 opening lines that can be learned as White or as Black, then solved without help, with spaced repetition reviews. Plum board, yellow highlights. Similar to Chessable or a chess coach.">
+<meta name="claude:search" content="An interactive chess opening teacher with a playable board. For every move it explains why it was played and what the position is like after it, draws that on the board with red, blue and green arrows, and can read it aloud. Covers 33 opening lines that can be learned as White or as Black, then solved without help, with spaced repetition reviews. Plum board, yellow highlights. Similar to Chessable or a chess coach.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Learn chess openings by their reasons: every move explained, drawn on the board and read aloud, then practiced with spaced repetition. 33 lines for White and Black.">
 <meta name="theme-color" content="#3f1749">
@@ -97,10 +97,8 @@ button,select{cursor:pointer}
 .road{display:flex;gap:8px;background:#f5e6ee;border-radius:4px;padding:6px 10px;line-height:1.35}.road .ico{width:20px;height:20px;margin-top:1px}
 .bad{color:#a92318;font-weight:700}
 .more{padding:2px 0;border:0;background:none;color:#3f1749;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
-.so{font-weight:700}
 .up{margin-top:10px;padding-top:10px;border-top:1px solid #eadbe9}.up .head{font-size:19px}.up p:last-child{margin:4px 0 0}
 .rec{display:grid;grid-template-columns:auto 1fr;gap:1px 12px;margin:2px 0 0;padding-top:8px;border-top:1px solid #eadbe9;font-size:.84em;color:#6d5474}.rec dt{font-weight:700;color:#3f1749}.rec dd{margin:0}p.rec{display:block}.runlog{display:inline-flex;flex-wrap:wrap;gap:0 10px}.runlog b{font-size:1.1em;line-height:1.3}.runlog .yes{color:#147a3b}.runlog .no{color:#c4261d}.runlog i{font-style:normal}
-.so span{background:var(--hot);border-radius:4px;padding:1px 7px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .s{border-radius:4px;transition:opacity .2s}
 .saying .s:not(.on){opacity:.42}
 .mk{cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;color:#3f1749}

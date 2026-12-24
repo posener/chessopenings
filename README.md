@@ -4,7 +4,7 @@ Learn chess openings by understanding them, not by memorising them.
 
 **Open it:** https://posener.github.io/chessopenings/
 
-- **Learn** gives the problem in each position, the move that solves it, and the reason, as one comment that you hear before you play the move. Everything is drawn on the board and can be read aloud. Tap a move named in the text to see it played. Lessons after the Italian that start 1.e4 e5 2.Nf3 Nc6 play those moves by themselves.
+- **Learn** tells every move, yours and your opponent's, in one comment: the move, why it was played, and what the position is like after it. You hear yours before you play it. Everything is drawn on the board and can be read aloud. Tap a move named in the text to see it played. Lessons after the Italian that start 1.e4 e5 2.Nf3 Nc6 play those moves by themselves.
 - Where opponents often play something the lessons do not cover, a short note says how to answer it.
 - **Practice** explains nothing: you find the moves, and the replies come by themselves. Every lesson can skip straight to practice. Stuck? The hint button gives one hint at a time: the opponent's last move, what the position asks for, which piece to move, and where.
 - 33 opening lines, as White, as Black, or both: 81 lessons on one path of seven levels. In practice of both sides you find every move in the game. The trainer suggests what to learn next and when to go back to a line.

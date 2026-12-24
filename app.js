@@ -469,8 +469,8 @@
   // which piece to move, and where. The last two give the move away, so they count as a miss.
   function hints() {
     const l = line(), x = step(), last = l.steps[S.at - 1], n = noteOf(x), out = [];
-    const why = last && last.by !== x.by ? noteOf(last).why : '';
-    if (why) out.push({ beats: [sayOnly(`${colour(last.by)} played ${last.words.toLowerCase()}.`), ...fromText(why, last.after)] });
+    const theirs = last && last.by !== x.by ? noteOf(last) : {};
+    if (theirs.why) out.push({ beats: [sayOnly(`${colour(last.by)} played ${last.words.toLowerCase()}.`), ...told(theirs, last).map(b => ({ ...b, brk: false }))] });
     if (n.ask) out.push({ beats: fromText(n.ask, x.before) });
     const p = x.before.board[x.m.from].toLowerCase(), from = R.name(x.m.from), to = R.name(x.m.to), castle = p === 'k' && Math.abs(x.m.to - x.m.from) === 2;
     out.push({ gives: 1, beats: fromText(`<Move the ${NAMES[p]} on ${from}:@${from}>.`) });
@@ -624,16 +624,20 @@
   const sayOnly = say => ({ say: L.spoken(say), silent: true, marks: [] });
   // Heard with its reason in an earlier lesson: it is not read out again.
   const old = (l, x) => known.has(l.side + x.k) && !prog.get(S.id)?.told;
-  // Your move in a lesson is one comment, the same before and after you make it: the question, the move and why.
-  // Only the arrows of the part about the position on the board are drawn until a sentence is read or tapped.
+  // A move is told as why it was played and then, on a line of its own, what the position is like after it.
+  const told = (n, x) => {
+    const after = fromText(n.after, x.after);
+    if (after.length) after[0].brk = true;
+    return [...fromText(n.why || 'There is no note for this move.', x.after), ...after];
+  };
+  // Your move in a lesson is one comment, the same before and after you make it. The move itself is read out first.
+  // Its arrows are not drawn before the move is made, only one sentence at a time while it is read or tapped.
   function yours(l, i, made) {
-    const v = l.steps[i], n = noteOf(v), last = l.steps[i - 1], move = v.words.toLowerCase();
+    const v = l.steps[i], last = l.steps[i - 1];
     const was = last && last.by !== l.side && known.has(l.side + last.k) ? `${colour(last.by)} played ${last.words.toLowerCase()}.` : '';
     const hush = list => list.map(b => ({ ...b, marks: b.marks.map(m => ({ ...m, quiet: true })) }));
-    const ask = fromText(n.ask, v.before), lead = ask.length ? 'So, ' : '';
-    const so = { parts: [{ text: lead }, { text: ask.length ? move : v.words, so: true }, { text: '.' }], say: L.spoken(`${lead}${ask.length ? move : v.words}.`), marks: [] };
-    const why = [...fromText(n.why || 'There is no note for this move.', v.after), ...roads(l, i)].map(b => ({ ...b, mute: old(l, v) }));
-    return { was, key: `${l.id} ${i}`, beats: [...(was ? [sayOnly(was)] : []), ...(made ? hush(ask) : ask), so, ...(made ? why : hush(why))] };
+    const why = [...told(noteOf(v), v), ...roads(l, i)].map(b => ({ ...b, mute: old(l, v) }));
+    return { was, key: `${l.id} ${i}`, beats: [...(was ? [sayOnly(was)] : []), sayOnly(`Your move: ${v.words.toLowerCase()}.`), ...(made ? why : hush(why))] };
   }
   function script() {
     const l = line(), x = step(), last = l.steps[S.at - 1], you = colour(l.side), they = colour(other(l.side)), out = { head: '', sub: '', beats: [], tail: '' }, sides = LINKS.filter(c => c !== l.side && version(l, c));
@@ -643,7 +647,7 @@
       if (S.mode === 'learn' && S.view === lead(l)) return { ...out, head: 'First moves', beats: leadBeats(l) };
       const n = noteOf(v), opp = !owns(l, v);
       if (!opp && S.mode === 'learn') return { ...out, head: v.words, sub: number(S.view - 1) + v.san, ...yours(l, S.view - 1, true) };
-      return { ...out, head: opp || both(l) ? `${colour(v.by)}: ${v.words.toLowerCase()}` : v.words, sub: number(S.view - 1) + v.san, beats: [...(opp ? [sayOnly(`${they} plays ${v.words.toLowerCase()}.`)] : []), ...fromText(n.why || 'There is no note for this move.', v.after), ...roads(l, S.view - 1)] };
+      return { ...out, head: opp || both(l) ? `${colour(v.by)}: ${v.words.toLowerCase()}` : v.words, sub: number(S.view - 1) + v.san, beats: [...(opp ? [sayOnly(`${they} plays ${v.words.toLowerCase()}.`)] : []), ...told(n, v), ...roads(l, S.view - 1)] };
     }
     if (S.phase === 'advice') {
       const a = advice(S.at > 0);
@@ -655,7 +659,7 @@
     const opening = S.mode === 'drill' && !S.hints && !S.msg && !l.steps.slice(0, S.at).some(v => owns(l, v));
     if (S.phase === 'wait') return { ...out, tail: opening ? record(l) : '', head: owns(l, last) ? `${YES[S.at % YES.length]} ${last.words}` : `You play ${you}`, ...(owns(l, last) && S.mode === 'learn' ? yours(l, S.at - 1, true) : {}), quiet: true };
     if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, ...yours(l, S.at - 1, true) };
-    if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...fromText(noteOf(last).why, last.after), ...roads(l, S.at - 1)] };
+    if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...told(noteOf(last), last), ...roads(l, S.at - 1)] };
     if (S.phase === 'ask') {
       const from = last && last.by !== l.side && S.mode === 'drill' ? `${they} played ${last.words.toLowerCase()}.` : '';
       out.was = from;
@@ -667,7 +671,7 @@
         if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
         return { ...out, tail: opening ? record(l) : '', beats: told.length ? told : from && !both(l) ? [sayOnly(from)] : [], sides: opening ? sides : [], acts: opening && !both(l) ? [['learn', prog.get(l.id)?.told ? 'Learn it again' : 'Learn it', 'plain']] : [] };
       }
-      Object.assign(out, { head: `Your move as ${you}` }, yours(l, S.at, false));
+      Object.assign(out, { head: `Your move: ${x.words.toLowerCase()}`, sub: number(S.at) + x.san }, yours(l, S.at, false));
       if (S.msg) return { ...out, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
       return out;
     }
@@ -923,7 +927,7 @@
   function drawCoach(short = 0) {
     const t = script(), acts = [...(t.acts || []), ...(t.sides || []).map(c => ['to-' + c, badge(c), 'icon', c === 'wb' ? 'Practice both sides' : `Play it as ${colour(c)}`])];
     beats = short ? t.beats.slice(0, -short) : t.beats;
-    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.line ? 'move line' : p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : p.so ? `<b class="so"><span>${esc(p.text)}</span></b>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
+    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.line ? 'move line' : p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true), silent = both(line()) && !beats.length && !t.speak; // both sides: only hints and corrections are read
     $('coach').innerHTML = `<p class="head">${Voice.ready && !silent ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.moves || ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').scrollTop = 0;

@@ -39,8 +39,10 @@ for (const o of OPENINGS) for (const l of o.lines) {
       notes.set(prev.k, id);
       const n = L.split(t.slice(1, -1));
       if (!n.ask) say('no problem text', id, prev.san);
+      if (!n.after) say('nothing on the position after', id, prev.san);
       const asked = test(id, prev.san + ' before', n.ask || '', prev.s);
-      test(id, prev.san + ' after', n.why, s);
+      test(id, prev.san + ' why', n.why, s);
+      test(id, prev.san + ' after', n.after || '', s);
       if (n.also) test(id, prev.san + ' also', n.also, prev.s);
       // The problem text is a hint in practice: it must not give the move away.
       const named = prev.san.replace(/[+#x]/g, ''), said = L.read(n.ask || '').map(L.plain).join(' ');
