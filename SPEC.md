@@ -206,10 +206,12 @@ The first of these that applies:
 - The device's own voice. Inside Claude, the menu also offers a choice of Claude's voice, which shows
   Claude's own reading bar. No voices are downloaded.
 - On by default, and switched in the menu. Speeds x1, x1.2 and x1.5.
-- Sound starts after the first touch, as phones require, and stops when the page is hidden.
+- Sound starts after the first tap, as phones require, and stops when the page is hidden.
+- On an iPhone it is heard with the phone on silent too, like a video. Read aloud in the menu turns it off.
 - The sentence being read is highlighted, and only its drawings are on the board.
 - "Say it again" on the card reads the text again.
-- If the device gives no sound, the menu says so and what to try.
+- A sentence that does not start is tried once more with the device's default voice. If that is silent too,
+  the menu says so and what to try.
 
 ## Board and drawings
 
