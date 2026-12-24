@@ -928,6 +928,15 @@
     $('coach').querySelectorAll('.mk').forEach(e => e.classList.toggle('on', only === marksOf(e)));
   }
   const marksOf = e => beats[e.dataset.b]?.parts[e.dataset.p]?.marks;
+  // A tap on coloured words or a move draws only that for a moment, then everything again. A second tap brings
+  // everything back at once.
+  let isolation = 0;
+  function isolate(marks) {
+    clearTimeout(isolation);
+    only = only === marks ? null : marks;
+    drawBeat();
+    if (only) isolation = setTimeout(() => { if (only === marks) { only = null; drawBeat(); } }, 3000);
+  }
 
   // ---------- a series of named moves, played on the board ----------
   // The button after a series plays it. Back and Forward step through it; a tap on the board, or on the button
@@ -1268,7 +1277,7 @@
     const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk'), play = e.target.closest('.play');
     if (a === 'untry') return closeTry();
     if (play) return openTry(+play.dataset.b, +play.dataset.p);
-    if (m) { if (tryLine) closeTry(); clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
+    if (m) { if (tryLine) closeTry(); clearTimeout(timer); Voice.stop(); beat = -1; return isolate(marksOf(m)); }
     const to = e.target.closest('[data-lesson]');
     if (to) return open(to.dataset.lesson);
     // A missed move: its position and an arrow for the move. Again: back to where the lesson is.
