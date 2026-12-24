@@ -61,7 +61,7 @@ globalThis.Voice = (() => {
     const silent = why => {
       if (mine !== token) return;
       if (tts && why !== 'not-allowed') return claude_(texts.slice(Math.max(0, i - 1)), { ...h, line: k => h.line?.(k + Math.max(0, i - 1)) }, mine);
-      if (why !== 'not-allowed' && V.who === 'device') { V.problem = 'This app did not play the voice. Opening the page in your phone’s browser usually fixes it.'; change(); }
+      if (why !== 'not-allowed' && V.who === 'device') { V.problem = matchMedia('(pointer: fine)').matches ? 'This browser did not play the voice. Quitting the browser completely and opening it again often fixes it.' : 'This app did not play the voice. Opening the page in your phone’s browser usually fixes it.'; change(); }
       h.fail?.();
     };
     next();

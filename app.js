@@ -410,7 +410,7 @@
     follow({ l, mode: m, now: a.now || (S.at > 0 && m === 'learn' && !!prog.get(l.id)?.told) });
   }
   function played(quick) {
-    const skip = S.mode === 'drill' || (known.has(line().side + step().k) && !prog.get(S.id)?.told);
+    const skip = S.mode === 'drill';
     if (owns(line(), line().steps[S.at + 1])) return advance('ask', quick); // both sides: the reply is yours too
     advance(skip ? 'wait' : 'why', quick, true);
     if (skip) reply(650);
@@ -637,7 +637,7 @@
     const was = last && last.by !== l.side && known.has(l.side + last.k) ? `${colour(last.by)} played ${last.words.toLowerCase()}.` : '';
     const hush = list => list.map(b => ({ ...b, marks: b.marks.map(m => ({ ...m, quiet: true })) }));
     const why = [...told(noteOf(v), v), ...roads(l, i)].map(b => ({ ...b, mute: old(l, v) }));
-    return { was, key: `${l.id} ${i}`, beats: [...(was ? [sayOnly(was)] : []), sayOnly(`Your move: ${v.words.toLowerCase()}.`), ...(made ? why : hush(why))] };
+    return { was, beats: [...(was ? [sayOnly(was)] : []), { ...sayOnly(`Your move: ${v.words.toLowerCase()}.`), move: true }, ...(made ? why : hush(why))] };
   }
   function script() {
     const l = line(), x = step(), last = l.steps[S.at - 1], you = colour(l.side), they = colour(other(l.side)), out = { head: '', sub: '', beats: [], tail: '' }, sides = LINKS.filter(c => c !== l.side && version(l, c));
@@ -725,21 +725,41 @@
     else if (S.mode === 'learn') prefs.auto ? beat < 0 && onward(300) : clearTimeout(timer);
   }
   // Reads the current part.
-  // The last comment given, so that making the move does not start it again.
-  let heard = {};
+  // In a lesson your move is named, then its arrow is drawn, then the piece moves, and only then is it explained.
+  // Moving the piece yourself, or pressing Next, does not have to wait.
+  let pointed = '';
+  const spot = () => `${S.id} ${S.at}`;
+  const selfTurn = () => !onHome() && !tryLine && live() && S.mode === 'learn' && S.peek < 0 && S.phase === 'ask' && !S.msg && mine();
+  function point(ms) {
+    const at = spot(), still = () => selfTurn() && spot() === at;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!still()) return;
+      pointed = at;
+      drawBeat();
+      timer = setTimeout(function go() {
+        if (!still()) return;
+        if (drag || S.sel >= 0 || document.querySelector('dialog[open]')) return void (timer = setTimeout(go, 400));
+        played();
+      }, 800);
+    }, ms);
+  }
+  // Reads the current part. `made`: your move is on the board, so what is left is the explanation.
   function narrate(asked, all, made) {
     if (onHome()) return Voice.stop();
-    const t = script(), from = t.speak || all ? 0 : t.from || 0, list = (t.speak || beats).slice(from);
-    const reading = 1200 + 60 * beats.map(b => b.say).join(' ').length; // about the time it takes to read it
-    // It goes on being read where it is. Auto play waits for the end of it.
-    if (made && t.key && heard.key === t.key) {
-      if (!heard.aloud) return onward(Math.max(1200, reading - (Date.now() - heard.at)));
-      return Voice.busy ? undefined : onward(1200);
+    const t = script(), named = beats.findIndex(b => b.move);
+    if (!t.speak && named >= 0 && selfTurn()) {
+      beat = -1;
+      if ((!Voice.on && !asked) || !Voice.ready || (!Voice.touched && !asked)) { Voice.stop(); drawBeat(); return point(1200); }
+      const then = () => { beat = -1; drawBeat(); point(0); };
+      Voice.say(beats.slice(0, named + 1).map(b => b.say), { line: i => { beat = i; drawBeat(); }, done: then, fail: then });
+      return drawBeat();
     }
+    const from = t.speak || all ? 0 : made ? named + 1 : t.from || 0, list = (t.speak || beats).slice(from);
+    const reading = 1200 + 60 * list.map(b => b.say).join(' ').length; // about the time it takes to read it
     beat = -1;
-    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); drawBeat(); heard = { key: t.key, at: Date.now() }; return onward(reading); }
+    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); drawBeat(); return onward(reading); }
     if (!Voice.touched && !asked) return;
-    heard = { key: t.key, at: Date.now(), aloud: true };
     const mute = asked ? -1 : list.findIndex(b => b.mute);
     Voice.say((mute < 0 ? list : list.slice(0, mute)).map(b => b.say), {
       line: i => { beat = t.speak ? -1 : i + from; drawBeat(); },
@@ -839,7 +859,7 @@
     if (S.peek >= 0) return void ($('marks').innerHTML = playArrow(line().steps[S.peek].m));
     const t = S.msg && live() && S.phase === 'ask' && (S.msg.marks || S.mode !== 'drill') ? S.msg.marks || [] : null;
     const list = only || t || (beat >= 0 ? beats[beat]?.marks || [] : Voice.busy ? [] : beats.flatMap(b => b.marks).filter(m => !m.quiet)), seen = new Set();
-    const x = live() && S.phase === 'ask' && mine() ? step() : null, arrow = x && (S.mode === 'learn' || S.show > 1) && !only;
+    const x = live() && S.phase === 'ask' && mine() ? step() : null, arrow = x && (S.mode === 'learn' ? S.msg || pointed === spot() : S.show > 1) && !only;
     // Squares at the bottom, then arrows from longest to shortest, so a short arrow is never hidden under a long one.
     const order = { spot: 0, weak: 0, other: 1, move: 1, guard: 2, attack: 3, xray: 3 };
     const square = m => m.kind === 'spot' || m.kind === 'weak', length = m => m.path.slice(1).reduce((n, b, k) => n + Math.hypot(b % 8 - m.path[k] % 8, (b >> 3) - (m.path[k] >> 3)), 0);
@@ -913,7 +933,7 @@
     drawBoard();
     drawBeat();
     drawSteps();
-    if (live() && S.phase === 'wait') reply(600); else onward(1500);
+    if (live() && S.phase === 'wait') reply(600); else if (selfTurn()) point(800); else onward(1500);
   }
 
   const SAY = '<button class="say" data-act="say" aria-label="Say it again" title="Say it again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.750 9.750 0 0 0-6.740 2.740L3 8M3 3v5h5"/><path d="M10.800 9.400v6l4.900-3z" fill="currentColor" stroke-width="1.200"/></svg></button>';
@@ -1247,6 +1267,7 @@
     showLesson();
     draw();
     if (S.phase === 'wait') reply(600);
+    else if (selfTurn()) narrate();
     else if (S.pre.length) timer = setTimeout(playPre, 600);
   }
   // An address opened without its run, from a link or a bookmark. Practice starts at the first move, since a run
