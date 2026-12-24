@@ -929,9 +929,9 @@
   }
   const marksOf = e => beats[e.dataset.b]?.parts[e.dataset.p]?.marks;
 
-  // ---------- a named move, shown on the board ----------
-  // Tapping a move in the text plays the line leading to it. Back and Forward step through it; a tap on the board,
-  // or on the same words again, returns to the lesson.
+  // ---------- a series of named moves, played on the board ----------
+  // The button after a series plays it. Back and Forward step through it; a tap on the board, or on the button
+  // again, returns to the lesson. A tap on a move itself only draws that move, like other coloured words.
   let tryLine = null; // {b, p: which words, base, moves, k: how many are played, head}
   let tryTimer = 0;
   const CLOSE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -966,7 +966,7 @@
     const { b, p, base, moves, k } = tryLine, at = L.along(base, moves.slice(0, k - 1)).at(-1), all = moves.filter(x => x).length;
     const head = $('coach').querySelector('.head');
     head.innerHTML = `<button class="say" data-act="untry" aria-label="Back to the lesson" title="Back to the lesson">${CLOSE}</button>Showing ${at.full}${at.turn === 'w' ? '.' : '...'}${esc(moves[k - 1].san)}${all > 1 ? `<small>${moves.slice(0, k).filter(x => x).length} of ${all}</small>` : ''}`;
-    $('coach').querySelectorAll('.mk').forEach(e => e.classList.toggle('on', +e.dataset.b === b && +e.dataset.p === p));
+    $('coach').querySelectorAll('.mk, .play').forEach(e => e.classList.toggle('on', e.matches('.play') && +e.dataset.b === b && +e.dataset.p === p));
   }
   function stepTry(d) {
     clearTimeout(tryTimer);
@@ -982,7 +982,7 @@
     clearTimeout(tryTimer);
     $('boardwrap').classList.remove('trying');
     $('coach').querySelector('.head').innerHTML = head;
-    $('coach').querySelectorAll('.mk').forEach(e => e.classList.remove('on'));
+    $('coach').querySelectorAll('.mk, .play').forEach(e => e.classList.remove('on'));
     drawBoard();
     drawBeat();
     drawSteps();
@@ -997,10 +997,19 @@
   const badge = side => `<svg class="badge" viewBox="0 0 24 24" aria-hidden="true">${half(side[0], 0)}${half(side.at(-1), 12)}</svg>`;
   const buttons = acts => acts.map(([a, n, look, tip], i) => `<button data-act="${a}"${tip ? ` class="icon" title="${tip}" aria-label="${tip}"` : (look ? look === 'main' : !i) ? ' class="first"' : ''}>${n}</button>`).join('');
   let dimmed = false; // the explanation is greyed out until its move is made
+  // A move that rests on others ("5.Nxe5" after "4.Bxc6 dxc6") ends a series, and a button after it plays the
+  // series. One button for each in a sentence: a later move that goes on from it has the button instead.
+  const ends = (parts, p) => p.line?.filter(Boolean).length > 1
+    && !parts.slice(parts.indexOf(p) + 1).some(q => q.line?.length > p.line.length && p.line.every((x, i) => x?.san === q.line[i]?.san));
+  const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';
+  const tappable = (parts, p, k, i) => {
+    const at = `data-b="${k}" data-p="${i}"`, words = `<span role="button" tabindex="0" class="mk ${p.line ? 'move' : p.marks[0].kind}" ${at}>${esc(p.text)}</span>`;
+    return ends(parts, p) ? `<span class="nb">${words}<button class="play" ${at} aria-label="Play these moves on the board" title="Play these moves">${PLAY}</button></span>` : words;
+  };
   function drawCoach(short = 0) {
     const t = script(), acts = [...(t.acts || []), ...(t.sides || []).map(c => ['to-' + c, badge(c), 'icon', c === 'wb' ? 'Practice both sides' : `Play it as ${colour(c)}`])];
     beats = short ? t.beats.slice(0, -short) : t.beats;
-    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.line ? 'move line' : p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
+    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? tappable(b.parts, p, k, i) : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true), silent = both(line()) && !beats.length && !t.speak; // both sides: only hints and corrections are read
     $('coach').innerHTML = `<p class="head">${Voice.ready && !silent ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.moves || ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').classList.toggle('dim', !!t.dim);
@@ -1256,9 +1265,9 @@
   $('who').onchange = e => { Voice.choose(prefs.who = e.target.value); local('prefs', prefs); drawVoice(); };
   $('speed').onchange = e => { prefs.speed = +e.target.value; local('prefs', prefs); Voice.speed(prefs.speed); };
   $('coach').onclick = e => {
-    const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk');
+    const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk'), play = e.target.closest('.play');
     if (a === 'untry') return closeTry();
-    if (m?.classList.contains('line')) return openTry(+m.dataset.b, +m.dataset.p);
+    if (play) return openTry(+play.dataset.b, +play.dataset.p);
     if (m) { if (tryLine) closeTry(); clearTimeout(timer); Voice.stop(); beat = -1; only = only === marksOf(m) ? null : marksOf(m); return drawBeat(); }
     const to = e.target.closest('[data-lesson]');
     if (to) return open(to.dataset.lesson);

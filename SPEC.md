@@ -214,7 +214,11 @@ The first of these that applies:
 - The sentence being read is highlighted, and only its drawings are on the board.
 - "Say it again" on the card reads the text again.
 - A sentence that does not start is tried once more with the device's default voice. If that is silent too,
-  the menu says so and what to try.
+  the menu says so, what to try and what happened.
+- On Android the voice can take many seconds to get ready. The sentence is left waiting for it and the
+  lesson goes on.
+- Silence does not switch Read aloud off. Later sentences are still tried, without waiting for them, and
+  the message goes once one is heard.
 
 ## Board and drawings
 
@@ -229,8 +233,10 @@ The first of these that applies:
 - Arrows of named moves carry their move number in the game, at the middle of the arrow, dark for Black.
   Numbers show when there is more than one.
 - A drawing appears when its words are read, not before. With nothing being read, all of them show.
-- Tapping coloured words shows only their drawings. Tapping a named move plays it on the board. Back and
-  Forward step through it, and a tap on the board returns to the lesson.
+- Tapping coloured words or a named move shows only their drawings. A second tap brings back the rest.
+- A move that follows from other named moves, such as 7.Qxd5 after 6.dxc3, has a ▶ after it, one for each
+  series. ▶ plays the series on the board. Back and Forward step through it, and a tap on the board or a
+  second tap on ▶ returns to the lesson.
 - Arrows are above the squares and pieces. The board does not move or resize when things appear around it.
 
 ## Menu and dialogs
