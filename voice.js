@@ -3,7 +3,7 @@
 // Voice.say(sentences, {line, done, fail}) calls line(i) as each sentence starts. Only the latest call is heard.
 globalThis.Voice = (() => {
   const synth = window.speechSynthesis, device = !!(synth && window.SpeechSynthesisUtterance);
-  let tts = null, banned = false, token = 0, hooks = null, rate = 1, touched = false, keep = [], change = () => {};
+  let tts = null, banned = false, token = 0, hooks = null, rate = 1, touched = false, speaking = false, keep = [], change = () => {};
 
   const V = {
     on: false, drawn: false, problem: '', who: '',
@@ -11,15 +11,17 @@ globalThis.Voice = (() => {
     get choices() { return [tts && !banned && 'claude', device && 'device'].filter(Boolean); },
     get ready() { return !banned && V.choices.length > 0 && !V.problem; },
     get touched() { return touched; },
+    get busy() { return speaking; }, // something is being read, or about to be
     onChange(f) { change = f; },
     choose(w) { V.who = w; V.problem = ''; },
     speed(r) { rate = r; tts?.setRate?.(r); },
-    stop() { token++; hooks = null; tts?.stop().catch(() => {}); if (device) synth.cancel(); },
+    stop() { token++; hooks = null; speaking = false; tts?.stop().catch(() => {}); if (device) synth.cancel(); },
     say(texts, h) {
       V.stop();
-      const mine = token;
-      hooks = h;
-      if (banned || !texts.length) return h.fail?.();
+      const mine = token, ends = f => () => { if (mine === token) speaking = false; f?.(); };
+      hooks = h = { line: h.line, done: ends(h.done), fail: ends(h.fail) };
+      speaking = true;
+      if (banned || !texts.length) return h.fail();
       const who = V.choices.includes(V.who) ? V.who : V.choices[0];
       who === 'claude' ? claude_(texts, h, mine) : who === 'device' ? device_(texts, h, mine) : h.fail?.();
     },

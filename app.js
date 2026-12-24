@@ -271,11 +271,11 @@
     if (S.phase === 'wait') reply(500);
   }
   // The other side's move waits for Next. Auto play makes it come by itself, and so does the result after the last move.
-  function reply(ms) { if (prefs.auto || !step()) timer = setTimeout(theirs, ms); }
-  function advance(phase, quick) {
+  function reply(ms) { if (prefs.auto || !step()) timer = setTimeout(function go() { if (Voice.busy) timer = setTimeout(go, 200); else theirs(); }, ms); }
+  function advance(phase, quick, made) {
     const m = step().m;
     Object.assign(S, { at: S.at + 1, view: -1, tries: 0, show: 0, hints: 0, sel: -1, msg: null, phase });
-    show(quick ? null : m);
+    show(quick ? null : m, made);
   }
   // The other side answers, or the line is over.
   function theirs() {
@@ -370,7 +370,7 @@
   function played(quick) {
     const skip = S.mode === 'drill' || (known.has(line().side + step().k) && !prog.get(S.id)?.told);
     if (owns(line(), line().steps[S.at + 1])) return advance('ask', quick); // both sides: the reply is yours too
-    advance(skip ? 'wait' : 'why', quick);
+    advance(skip ? 'wait' : 'why', quick, true);
     if (skip) reply(650);
   }
   function attempt(from, to, quick) {
@@ -530,7 +530,7 @@
   // What to do next, and why. `done` means right after a lesson, when its result counts too.
   function advice(done) {
     const l = line();
-    if (done && S.mode === 'learn') return { l, mode: 'drill', title: 'Now practice it', why: 'You have heard why each move is played. Now play the line yourself, with no help. Finding the moves on your own is what makes them stick.', go: 'Practice' };
+    if (done && S.mode === 'learn') return { l, mode: 'drill' }; // after a lesson, Forward goes on to practice it
     // After a run with mistakes the screen offers both, with no words: this picks the highlighted one, which Forward follows.
     if (done && S.slips) return S.slips > 2 || often(l) ? { l: lessonOf(l), mode: 'learn', now: true } : { l, mode: 'drill', now: true };
     const found = done ? new Set(l.steps.filter(x => owns(l, x)).map(x => x.k)) : null;
@@ -580,12 +580,26 @@
   // `base` is the position the text is about: moves named in it are counted from there, and can be shown on the board.
   const fromText = (t, base) => (base ? L.lines(L.read(t || ''), base) : L.read(t || '')).map(parts => ({ parts, say: L.spoken(L.plain(parts)), marks: parts.flatMap(p => p.marks || []) }));
   const sayOnly = say => ({ say: L.spoken(say), silent: true, marks: [] });
+  // Heard with its reason in an earlier lesson: it is not read out again.
+  const old = (l, x) => known.has(l.side + x.k) && !prog.get(S.id)?.told;
+  // Your move in a lesson is one comment, the same before and after you make it: the question, the move and why.
+  // Only the arrows of the part about the position on the board are drawn until a sentence is read or tapped.
+  function yours(l, i, made) {
+    const v = l.steps[i], n = noteOf(v), last = l.steps[i - 1], move = v.words.toLowerCase();
+    const was = last && last.by !== l.side && known.has(l.side + last.k) ? `${colour(last.by)} played ${last.words.toLowerCase()}.` : '';
+    const hush = list => list.map(b => ({ ...b, marks: b.marks.map(m => ({ ...m, quiet: true })) }));
+    const ask = fromText(n.ask, v.before), lead = ask.length ? 'So, ' : '';
+    const so = { parts: [{ text: lead }, { text: ask.length ? move : v.words, so: true }, { text: '.' }], say: L.spoken(`${lead}${ask.length ? move : v.words}.`), marks: [] };
+    const why = [...fromText(n.why || 'There is no note for this move.', v.after), ...roads(l, i)].map(b => ({ ...b, mute: old(l, v) }));
+    return { was, key: `${l.id} ${i}`, beats: [...(was ? [sayOnly(was)] : []), ...(made ? hush(ask) : ask), so, ...(made ? why : hush(why))] };
+  }
   function script() {
     const l = line(), x = step(), last = l.steps[S.at - 1], you = colour(l.side), they = colour(other(l.side)), out = { head: '', sub: '', beats: [], tail: '' }, sides = LINKS.filter(c => c !== l.side && version(l, c));
     if (!live()) {
       const v = l.steps[S.view - 1];
       if (!v) return { ...out, head: 'The starting position' };
       const n = noteOf(v), opp = !owns(l, v);
+      if (!opp && S.mode === 'learn') return { ...out, head: v.words, sub: number(S.view - 1) + v.san, ...yours(l, S.view - 1, true) };
       return { ...out, head: opp || both(l) ? `${colour(v.by)}: ${v.words.toLowerCase()}` : v.words, sub: number(S.view - 1) + v.san, beats: [...(opp ? [sayOnly(`${they} plays ${v.words.toLowerCase()}.`)] : []), ...fromText(n.why || 'There is no note for this move.', v.after), ...roads(l, S.view - 1)] };
     }
     if (S.phase === 'advice') {
@@ -595,11 +609,11 @@
     if (S.phase === 'intro') return { ...out, tail: record(l), acts: prog.get(l.id)?.told ? [['train', 'Skip to practice'], ['next', 'Learn it again']] : [['next', 'Start'], ['train', 'Skip to practice']], sides, head: `${l.group}, as ${you}`, beats: fromText(l.idea, l.steps[0].before) };
     // A training run shows the record until the learner's first move.
     const opening = S.mode === 'drill' && !S.hints && !S.msg && !l.steps.slice(0, S.at).some(v => owns(l, v));
-    if (S.phase === 'wait') return { ...out, tail: opening ? record(l) : '', head: owns(l, last) ? `${YES[S.at % YES.length]} ${last.words}` : `You play ${you}`, beats: owns(l, last) && S.mode === 'learn' ? fromText(noteOf(last).why, last.after) : [], quiet: true };
-    if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, beats: [...fromText(noteOf(last).why || 'There is no note for this move.', last.after), ...roads(l, S.at - 1)] };
+    if (S.phase === 'wait') return { ...out, tail: opening ? record(l) : '', head: owns(l, last) ? `${YES[S.at % YES.length]} ${last.words}` : `You play ${you}`, ...(owns(l, last) && S.mode === 'learn' ? yours(l, S.at - 1, true) : {}), quiet: true };
+    if (S.phase === 'why') return { ...out, head: last.words, sub: number(S.at - 1) + last.san, ...yours(l, S.at - 1, true) };
     if (S.phase === 'opp') return { ...out, head: `${they}: ${last.words.toLowerCase().replace(/\b([a-h][1-8])\b/g, q => q)}`, sub: number(S.at - 1) + last.san, beats: [sayOnly(`${they} plays ${last.words.toLowerCase()}.`), ...fromText(noteOf(last).why, last.after), ...roads(l, S.at - 1)] };
     if (S.phase === 'ask') {
-      const n = noteOf(x), from = last && last.by !== l.side && (S.mode === 'drill' || known.has(l.side + last.k)) ? `${they} played ${last.words.toLowerCase()}.` : '';
+      const from = last && last.by !== l.side && S.mode === 'drill' ? `${they} played ${last.words.toLowerCase()}.` : '';
       out.was = from;
       if (both(l)) Object.assign(out, { was: last ? `${YES[S.at % YES.length]} ${last.words}.` : 'Find the moves of both sides, White’s and Black’s.' });
       if (S.mode === 'drill') {
@@ -609,9 +623,9 @@
         if (S.msg) return { ...out, beats: told, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
         return { ...out, tail: opening ? record(l) : '', beats: told.length ? told : from && !both(l) ? [sayOnly(from)] : [], sides: opening ? sides : [], acts: opening && !both(l) ? [['learn', prog.get(l.id)?.told ? 'Learn it again' : 'Learn it', 'plain']] : [] };
       }
-      out.head = `Your move as ${you}`;
-      if (S.msg) return { ...out, beats: fromText(n.ask, x.before), msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
-      return { ...out, tail: `<p class="so"><span>${esc(x.words)}</span></p>`, beats: [...(from ? [sayOnly(from)] : []), ...fromText(n.ask, x.before), sayOnly(`So, ${x.words.toLowerCase()}.`)] };
+      Object.assign(out, { head: `Your move as ${you}` }, yours(l, S.at, false));
+      if (S.msg) return { ...out, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
+      return out;
     }
     const a = advice(true), sum = { ...out };
     if (S.mode === 'drill') {
@@ -625,7 +639,7 @@
       // After a clean run: this line again or the journey, then the line to continue to.
       sum.again = [['learn', learn(l, lessonOf(l), 'Learn again'), 'plain'], ['train', 'Practice again', 'plain'], ['map', 'My journey', 'plain']];
       sum.acts = a.l === l ? [] : [['on-learn', learn(a.l, lessonFor(a.l), 'Learn'), look('learn')], ['on-drill', 'Practice', look('drill')]];
-    } else Object.assign(sum, { head: 'Your plan from here', beats: fromText(l.plan, l.steps.at(-1).after) });
+    } else return { ...sum, head: 'Your plan from here', beats: fromText(l.plan, l.steps.at(-1).after), acts: [['learn', 'Learn again', 'plain'], ['train', 'Practice', 'main'], ['map', 'My journey', 'plain']] };
     // What to do next goes under the summary: its title, which line, and why.
     const why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
     return {
@@ -636,12 +650,13 @@
     };
   }
 
-  function show(moved) {
+  // `made`: you have just played the move the comment on screen was asking for.
+  function show(moved, made) {
     only = null;
-    beat = -1;
+    if (!made) beat = -1;
     S.peek = -1;
     draw(moved);
-    narrate();
+    narrate(false, false, made);
   }
   // Auto play in a lesson: presses Next once the current part was read, up to the plan at the end. It stops after a
   // wrong move, and waits while a piece is picked up.
@@ -662,13 +677,23 @@
     else if (S.mode === 'learn') prefs.auto ? beat < 0 && onward(300) : clearTimeout(timer);
   }
   // Reads the current part.
-  function narrate(asked, all) {
+  // The last comment given, so that making the move does not start it again.
+  let heard = {};
+  function narrate(asked, all, made) {
     if (onHome()) return Voice.stop();
     const t = script(), from = t.speak || all ? 0 : t.from || 0, list = (t.speak || beats).slice(from);
     const reading = 1200 + 60 * beats.map(b => b.say).join(' ').length; // about the time it takes to read it
-    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); return onward(reading); }
+    // It goes on being read where it is. Auto play waits for the end of it.
+    if (made && t.key && heard.key === t.key) {
+      if (!heard.aloud) return onward(Math.max(1200, reading - (Date.now() - heard.at)));
+      return Voice.busy ? undefined : onward(1200);
+    }
+    beat = -1;
+    if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); heard = { key: t.key, at: Date.now() }; return onward(reading); }
     if (!Voice.touched && !asked) return;
-    Voice.say(list.map(b => b.say), {
+    heard = { key: t.key, at: Date.now(), aloud: true };
+    const mute = asked ? -1 : list.findIndex(b => b.mute);
+    Voice.say((mute < 0 ? list : list.slice(0, mute)).map(b => b.say), {
       line: i => { beat = t.speak ? -1 : i + from; drawBeat(); },
       fail: () => { beat = -1; drawBeat(); onward(reading); },
       done: () => {
@@ -732,10 +757,22 @@
     const P = (d, o) => `${ax + ux * d - uy * o},${ay + uy * d + ux * o}`, e = len - .08;
     return `<polygon points="${[P(.3, .09), P(e - .38, .09), P(e - .38, .25), P(e, 0), P(e - .38, -.25), P(e - .38, -.09), P(.3, -.09)].join(' ')}" fill="#ffc933" stroke="#3f1749" stroke-width=".05" stroke-linejoin="round" opacity=".95"/>`;
   }
-  // The order of the moves of a line, on their arrows.
-  function numberOn(m) {
-    const [[ax, ay], [bx, by]] = m.path.map(i => place(i).map(v => v + .5)), x = ax + (bx - ax) * .62, y = ay + (by - ay) * .62;
-    return `<circle cx="${x}" cy="${y}" r=".19" fill="#fff" stroke="${INK[m.kind]}" stroke-width=".05"/><text x="${x}" y="${y}" dy=".092" text-anchor="middle" font-size=".27" font-weight="700" fill="#24102b">${m.n}</text>`;
+  // The move number of each named move, in the middle of its arrow: on white for White, on dark for Black.
+  function numbers(list) {
+    const groups = [];
+    for (const m of list) {
+      const [[ax, ay], [bx, by]] = m.path.map(i => place(i).map(v => v + .5)), len = Math.hypot(bx - ax, by - ay);
+      const at = (.3 + len - .2) / 2 / len; // the middle of the arrow as drawn, which stops short of both squares' centres
+      const spot = { m, x: ax + (bx - ax) * at, y: ay + (by - ay) * at, r: len < 1.5 ? .17 : .2 };
+      // Arrows that cross or share their middle have their numbers side by side.
+      const group = groups.find(g => Math.hypot(g[0].x - spot.x, g[0].y - spot.y) < .34);
+      if (group) group.push(spot);
+      else groups.push([spot]);
+    }
+    return groups.flatMap(g => g.map(({ m, x, y, r }, k) => {
+      const cx = g[0].x + (k - (g.length - 1) / 2) * 2 * r, cy = g[0].y, dark = m.by === 'b';
+      return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${dark ? '#24102b' : '#fff'}" stroke="${dark ? '#fff' : INK[m.kind]}" stroke-width=".045"/><text x="${cx}" y="${cy}" dy="${r * .48}" text-anchor="middle" font-size="${r * 1.42}" font-weight="700" fill="${dark ? '#fff' : '#24102b'}">${m.n}</text>`;
+    })).join('');
   }
   // Draws what is being said, or everything in the text when nobody is speaking.
   function drawBeat() {
@@ -747,9 +784,9 @@
     // Squares at the bottom, then arrows from longest to shortest, so a short arrow is never hidden under a long one.
     const order = { spot: 0, weak: 0, other: 1, move: 1, guard: 2, attack: 3, xray: 3 };
     const square = m => m.kind === 'spot' || m.kind === 'weak', length = m => m.path.slice(1).reduce((n, b, k) => n + Math.hypot(b % 8 - m.path[k] % 8, (b >> 3) - (m.path[k] >> 3)), 0);
-    const drawn = list.filter(m => { const k = m.kind + m.path; return !seen.has(k) && seen.add(k); }).sort((a, b) => square(b) - square(a) || length(b) - length(a) || order[a.kind] - order[b.kind]);
+    const drawn = list.filter(m => { const k = m.kind + m.path + (m.n || ''); return !seen.has(k) && seen.add(k); }).sort((a, b) => square(b) - square(a) || length(b) - length(a) || order[a.kind] - order[b.kind]);
     const numbered = drawn.filter(m => m.n).length > 1 ? drawn.filter(m => m.n) : [];
-    $('marks').innerHTML = (arrow ? playArrow(x.m) : '') + drawn.map(drawMark).join('') + numbered.map(numberOn).join('');
+    $('marks').innerHTML = (arrow ? playArrow(x.m) : '') + drawn.map(drawMark).join('') + numbers(numbered);
     $('coach').classList.toggle('saying', beat >= 0 && !beats[beat]?.silent);
     $('coach').querySelectorAll('.s').forEach(e => {
       const on = +e.dataset.k === beat;
@@ -830,7 +867,7 @@
   function drawCoach(short = 0) {
     const t = script(), acts = [...(t.acts || []), ...(t.sides || []).map(c => ['to-' + c, badge(c), 'icon', c === 'wb' ? 'Practice both sides' : `Play it as ${colour(c)}`])];
     beats = short ? t.beats.slice(0, -short) : t.beats;
-    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.line ? 'move line' : p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
+    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? `<span role="button" tabindex="0" class="mk ${p.line ? 'move line' : p.marks[0].kind}" data-b="${k}" data-p="${i}">${esc(p.text)}</span>` : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : p.so ? `<b class="so"><span>${esc(p.text)}</span></b>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true), silent = both(line()) && !beats.length && !t.speak; // both sides: only hints and corrections are read
     $('coach').innerHTML = `<p class="head">${Voice.ready && !silent ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.moves || ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').scrollTop = 0;

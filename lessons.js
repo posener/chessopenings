@@ -100,7 +100,9 @@ globalThis.Lessons = (() => {
         plain(t.slice(0, at));
         const seq = take(follows ? f[2] : n[3], ply), text = t.slice(at, end);
         if (seq) {
-          out.push({ text, line: seq, base, marks: [{ kind: 'move', path: [seq.at(-1).m.from, seq.at(-1).m.to], n: seq.length }] });
+          // n and by: the move's number in the game and its colour, shown on its arrow.
+          const half = seq.length - 1 + black, m = seq.at(-1).m;
+          out.push({ text, line: seq, base, marks: [{ kind: 'move', path: [m.from, m.to], n: base.full + (half >> 1), by: half % 2 ? 'b' : 'w' }] });
           after = true;
           spaced = false;
         } else plain(text);
