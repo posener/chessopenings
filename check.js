@@ -77,6 +77,9 @@ for (const v of Course.LEVELS) {
 }
 for (const k of sideOf.keys()) { const n = placed.filter(x => x === k).length; if (n !== 1) say('on the map', n, 'times', k); }
 const paths = OPENINGS.flatMap(o => o.lines.map(l => l.moves.replace(/\{[^}]*\}/g, ' ').trim().split(/\s+/).join(' ')));
+// A well-known opening is played by the line said to teach it.
+const pathOf = new Map(OPENINGS.flatMap(o => o.lines).flatMap((l, i) => Object.values(l.key).map(k => [k, paths[i]])));
+for (const [moves, , key] of Course.KNOWN) if (!`${pathOf.get(key)} `.startsWith(moves + ' ')) say('known opening is not in its lesson', key, moves);
 for (const n in Course.NAMES) if (!paths.some(p => (p + ' ').startsWith(n + ' '))) say('name without a line', n);
 for (const p of paths) if (!Object.keys(Course.NAMES).some(n => (p + ' ').startsWith(n + ' '))) say('line without a name', p);
 

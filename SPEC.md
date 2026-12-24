@@ -119,8 +119,11 @@ another finished lesson (same side, same position) is shown but not read again. 
   another lesson, or it does not solve the problem. It does not count as a miss. Auto play waits.
 - Back goes back through the moves. The player's own move opens at its first step, so it can be made
   again. The other side's move shows already made, with its explanation.
-- Lessons that start 1.e4 e5 2.Nf3 Nc6, except the Italian main line, show these moves on one page,
-  "Start from the King's Knight Opening", and play them on the board. Practice still asks for them.
+- Moves of a well-known opening that an earlier lesson on the journey taught, such as 1.e4, 1.e4 e5
+  2.Nf3 Nc6 or the Italian Game, are not explained again. They are on one page, "Start from the X",
+  which plays them on the board, and the name opens that earlier lesson (in the same colour where there
+  is one). The longest such opening counts, and the lesson teaches from there. Practice still asks for
+  every move.
 - A lesson ends with "Your plan from here" and the buttons "Learn again" and "Practice".
 
 ## Practice
@@ -321,6 +324,8 @@ Each move has a note: `{problem | why | after | also}`.
   toward the level.
 - Every line has a variation name, and every variation name belongs to a line. A name shown while
   practicing must not give the move away.
+- The well-known openings, and the line that teaches each, are listed in `course.js`. A new line that
+  teaches one is added there.
 
 ## Left out on purpose
 
@@ -344,7 +349,7 @@ These were removed. Do not bring them back unless asked.
 | `index.html` | the page, all styles, the menu, the dialogs and the Instructions text |
 | `app.js` | screens, Learn and Practice, progress, recommendations, sync, install |
 | `openings.js` | the lines and the notes on their moves |
-| `course.js` | the levels and the variation names |
+| `course.js` | the levels, the variation names and the well-known openings |
 | `lessons.js` | turns notes into sentences, drawings and spoken words |
 | `rules.js` | chess rules and notation |
 | `voice.js` | reading aloud |

@@ -226,8 +226,35 @@ function turn(id, sans, i, san) {
   return played && needed && played !== needed ? { played, needed } : null;
 }
 
+// Openings the player knows once their lesson is behind them. A lesson further along the journey that starts with one
+// plays those moves by itself, on a page of their own, and links to that lesson. The longest one counts.
+// Each is [moves, name, a lesson of the line that teaches them].
+const KNOWN = [
+  ['e4', 'King’s Pawn Opening', 'it-quiet'],
+  ['e4 e5', 'Open Game', 'it-quiet'],
+  ['e4 e5 Nf3', 'King’s Knight Opening', 'it-quiet'],
+  ['e4 e5 Nf3 Nc6', 'King’s Knight Opening', 'it-quiet'],
+  ['e4 e5 Nf3 Nc6 Bc4', 'Italian Game', 'it-quiet'],
+  ['e4 e5 Nf3 Nc6 Bc4 Nf6', 'Two Knights Defence', 'it-knights'],
+  ['e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5', 'Two Knights Defence', 'it-knights'],
+  ['e4 c5', 'Sicilian Defence', 'sic-nc6'],
+  ['e4 c5 c3', 'Alapin Sicilian', 'sic-nc6'],
+  ['e4 c6', 'Caro-Kann Defence', 'caro-w'],
+  ['e4 c6 d4 d5', 'Caro-Kann Defence', 'caro-w'],
+  ['e4 c6 d4 d5 exd5 cxd5', 'Caro-Kann Exchange', 'ck-exch'],
+  ['d4', 'Queen’s Pawn Opening', 'qd-main'],
+  ['d4 d5', 'Closed Game', 'qd-main'],
+  ['d4 d5 c4', 'Queen’s Gambit', 'qd-main'],
+  ['d4 d5 c4 e6', 'Queen’s Gambit Declined', 'qd-main'],
+  ['d4 d5 c4 e6 Nc3 Nf6', 'Queen’s Gambit Declined', 'qd-main'],
+  ['d4 d5 c4 dxc4 e3', 'Queen’s Gambit Accepted', 'qg-acc'],
+  ['d4 d5 Bf4', 'London System', 'lon-main'],
+  ['d4 d5 Bf4 Nf6 e3', 'London System', 'lon-main'],
+  ['d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2', 'London System', 'lon-main'],
+];
+
 // The key for practising both sides of a line that has a lesson for each colour.
 const bothKey = key => (key.w && key.b ? key.w.split('~')[0] + '~both' : '');
 
-const Course = { bothKey, LEVELS, NAMES, TURNS, AIMS, turn };
+const Course = { bothKey, LEVELS, NAMES, TURNS, AIMS, KNOWN, turn };
 globalThis.Course = Course;

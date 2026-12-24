@@ -72,9 +72,22 @@
   const role = l => (both(l) ? 'both sides' : `as ${colour(l.side)}`);
   const as = l => (spots.has(l.id) ? `Level ${spots.get(l.id).level}, ${role(l)}` : role(l)[0].toUpperCase() + role(l).slice(1));
 
-  // The moves most 1...e5 lessons start with are taught in the Italian main line. Every later lesson plays them by
-  // itself, on a page of their own: `lead` is how many moves that page covers. Practice still asks for them.
-  const lead = l => (l.steps[3]?.path === ' e4 e5 Nf3 Nc6' && l.base !== LINES.get('it-quiet').base ? 4 : 0);
+  // The longest well-known opening a lesson starts with, where its line comes earlier on the journey. The lesson
+  // plays those moves by itself, on a page of their own: `lead` is how many moves that page covers. Practice still
+  // asks for them. The page links to the earlier lesson of that line, in the same colour where there is one.
+  const skips = new Map();
+  function skipped(l) {
+    if (!skips.has(l.id)) {
+      const order = [...spots.keys()], earlier = order.slice(0, order.indexOf(l.id)).map(id => LINES.get(id)), path = `${l.steps.at(-1).path} `;
+      const found = Course.KNOWN.filter(([moves]) => path.startsWith(` ${moves} `)).map(([moves, name, key]) => {
+        const line = LINES.get(key).base, taught = line === l.base ? [] : earlier.filter(x => x.base === line);
+        return taught.length && { n: moves.split(' ').length, name, to: (taught.find(x => x.side === l.side) || taught[0]).id };
+      }).filter(Boolean);
+      skips.set(l.id, found.sort((a, b) => b.n - a.n)[0]);
+    }
+    return skips.get(l.id);
+  }
+  const lead = l => skipped(l)?.n || 0;
   // The name of the road after n moves, and whether it is still the main line of its opening.
   function road(l, n) {
     let now = null;
@@ -311,9 +324,9 @@
   const whole = (n, back) => { const k = S.mode === 'learn' ? lead(line()) : 0; return n > 0 && n < k ? (back ? 0 : k) : n; };
   // The page's own words: the name leads to the lesson that teaches these moves, each move can be seen again.
   function leadBeats(l) {
-    const name = 'King’s Knight Opening', first = l.steps.slice(0, lead(l)), base = l.steps[0].before;
+    const { n, name, to } = skipped(l), first = l.steps.slice(0, n), base = l.steps[0].before;
     const moves = first.flatMap((x, i) => [{ text: i ? ' ' : '' }, { text: (i % 2 ? '' : `${(i >> 1) + 1}.`) + x.san, base, line: first.slice(0, i + 1), marks: [{ kind: 'move', path: [x.m.from, x.m.to] }] }]);
-    return [{ parts: [{ text: 'Start from the ' }, { text: name, lesson: version(LINES.get('it-quiet'), l.side).id }, { text: ': ' }, ...moves, { text: '.' }],
+    return [{ parts: [{ text: 'Start from the ' }, { text: name, lesson: to }, { text: ': ' }, ...moves, { text: '.' }],
       say: L.spoken(`Start from the ${name}: ${first.map(x => x.san).join(', ')}.`), marks: [] }];
   }
   // The other side's move waits for Next. Auto play makes it come by itself, and so does the result after the last move.
