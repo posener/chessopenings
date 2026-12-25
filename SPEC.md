@@ -109,6 +109,7 @@ Then, in a box of its own, where it applies:
   can be shown on the board, the name opens that lesson, and grey arrows carry each name. Left out when
   there are more than four, or more than two on the first move.
 - For the other side's moves, what else is often played instead, and the usual answer.
+- **Bonus** lines, such as a trap: a deeper line is left out of the comment and offered by its name, with a ▶.
 
 Until a lesson has been finished once, a comment on the player's own move that was already heard in
 another finished lesson (same side, same position) is shown but not read again. "Say it again" reads it.
@@ -238,8 +239,12 @@ The first of these that applies:
 - Tapping coloured words or a named move shows only their drawings for three seconds, then all of them
   again. A second tap brings them back at once.
 - A move that follows from other named moves, such as 7.Qxd5 after 6.dxc3, has a ▶ after it, one for each
-  series. ▶ plays the series on the board. Back and Forward step through it, and a tap on the board or a
-  second tap on ▶ returns to the lesson.
+  series. ▶ plays the series on the board, and the card keeps only that line: the sentences about it. Back
+  and Forward step through it, and a tap on one of its moves goes there. ✕, a tap on the board or a second
+  tap on ▶ brings the whole comment back.
+- A bonus line is closed until tapped. Then the card shows all of it and nothing else, it is read aloud, and
+  the board plays its first series. What its words say about the position after a move, such as a queen
+  attacking two pieces, is drawn once the board gets there.
 - Arrows are above the squares and pieces. The board does not move or resize when things appear around it.
 
 ## Menu and dialogs
@@ -293,12 +298,19 @@ Each move has a note: `{problem | why | after | also}`.
 | also (optional) | What else is often played instead, and the answer | Learn, other side's moves | the position before |
 
 - Every note has a problem, a why and an after. It is written once for each position and move.
+- `++ Title: text` at the end of a part is a bonus line, for a deeper line that would crowd the board.
+  Coloured words after a named move in it are about the position after that move. Written in the also part
+  it is for the other side's moves, like that part.
 - Notes are shared by all lines and both sides, so why and after speak of White and Black, never "you".
   Only one side sees the problem and what else is played, so those may say "you".
 - The problem must not name or draw the move.
 - Plain, clear English. No jokes, no contractions, nothing that sounds lame.
 - A claim names the actual moves and draws them. "Wins the pawn back" is not enough without the moves
   that do it. A piece that is stopped or pointed at is named with its square.
+- A line of three moves or more that the game does not play goes in a bonus line. The comment keeps a
+  few words on what it shows, and the moves may stand in the bonus line only.
+- To show that a piece cannot go to a square, name its move and the capture without numbers, as in
+  "Ng5 would lose the knight to hxg5". The way there is drawn green and the guard blue.
 - Every square, piece or move the text points at is marked, so it can be seen on the board.
 - Attacks, protection and control are arrows from the piece, also to empty squares. A box only marks a
   square itself.

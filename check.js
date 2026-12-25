@@ -13,7 +13,7 @@ for (const [f, d, want] of [
 let bad = 0, moves = 0, marks = 0; const notes = new Map(), all = [], keys = new Set();
 const say = (...t) => { bad++; console.log(...t); };
 let named = 0;
-const test = (id, where, text, s) => {
+const test = (id, where, text, s, deeper) => {
   for (const raw of text.match(/<[^>]*>/g) || []) if (!/^<[^<>:]+:[^<>]+>$/.test(raw)) say('MARKUP', id, where, raw);
   const read = L.read(text), errs = [], got = L.lines(read, s, errs);
   if (read.some(x => L.plain(x).includes('<'))) say('MARKUP', id, where, text);
@@ -21,7 +21,12 @@ const test = (id, where, text, s) => {
   // A pawn move right after another move needs its number, or it reads as the name of a square.
   const bare = /\d\.(\.\.)?(O-O(-O)?|[KQRBN]?[a-h]?x?[a-h][1-8])[+#]? [a-h][1-8]\b(?!-)/.exec(read.map(L.plain).join(' '));
   if (bare) say('LINE', id, where, 'number the pawn move:', bare[0]);
-  for (const x of read) for (const p of x) for (const m of p.marks || []) { marks++; const w = L.wrong(m, s.board); if (w) say('MARK', id, where, m.text, w); }
+  // In a bonus line, words after a named move are drawn on the position that move leads to.
+  for (const x of deeper ? L.later(got, s) : read) for (const p of x) for (const m of (!p.line && p.marks) || []) {
+    marks++;
+    const w = L.wrong(m, p.then ? L.along(s, p.then).at(-1).board : s.board);
+    if (w) say('MARK', id, where, m.text, w);
+  }
   named += got.flat().filter(p => p.line).length;
   if (process.argv.includes('--lines')) for (const p of got.flat()) if (p.line) console.log(id, where, '|', p.text, '=', p.line.map(x => (x ? x.san : '-')).join(' '));
   return got;
@@ -44,6 +49,11 @@ for (const o of OPENINGS) for (const l of o.lines) {
       test(id, prev.san + ' why', n.why, s);
       test(id, prev.san + ' after', n.after || '', s);
       if (n.also) test(id, prev.san + ' also', n.also, prev.s);
+      for (const x of n.more || []) {
+        if (!x.title || !x.text) say('bonus without a title or a text', id, prev.san);
+        test(id, prev.san + ' bonus title', x.title, x.theirs ? prev.s : s);
+        test(id, prev.san + ' bonus', x.text, x.theirs ? prev.s : s, true);
+      }
       // The problem text is a hint in practice: it must not give the move away.
       const named = prev.san.replace(/[+#x]/g, ''), said = L.read(n.ask || '').map(L.plain).join(' ');
       if (new RegExp('\\b' + named + '\\b').test(said) || (/^O-O/.test(prev.san) && /castl/i.test(said))) say('problem names the move', id, prev.san, '|', n.ask);

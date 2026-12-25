@@ -139,10 +139,27 @@ globalThis.Lessons = (() => {
   }
 
   // Splits '{problem | why the move was played | the position after it}', with '| what else is played here' if wanted.
+  // '++ Title: text' at the end of a part is a bonus: a deeper line, offered by its title and shown when asked for.
   const split = note => {
-    const [a, b, c, d] = note.split(/\s*\|\s*/);
-    return b === undefined ? { why: a.trim() } : { ask: a.trim(), why: b.trim(), ...(c && { after: c.trim() }), ...(d && { also: d.trim() }) };
+    const more = [];
+    const [a, b, c, d] = note.split(/\s*\|\s*/).map((part, i) => {
+      const [main, ...deeper] = part.split('++');
+      for (const x of deeper) {
+        const [title, ...text] = x.split(':');
+        more.push({ title: title.trim(), text: text.join(':').trim(), theirs: i === 3 });
+      }
+      return main.trim();
+    });
+    return { ...(b === undefined ? { why: a } : { ask: a, why: b, ...(c && { after: c }), ...(d && { also: d }) }), ...(more.length && { more }) };
   };
+  // In a bonus line, coloured words that follow a named move are about the position that move leads to.
+  function later(sentences, base) {
+    let line = [];
+    return sentences.map(parts => parts.map(p => {
+      if (p.line) line = p.line;
+      return p.marks && !p.line ? { ...p, then: line, base } : p;
+    }));
+  }
 
   // Names for moves and text that a voice can say.
   const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -160,5 +177,5 @@ globalThis.Lessons = (() => {
     .replace(/\b([a-h])([1-8])\b/g, (_, f, r) => f.toUpperCase() + r).replace(/\b([a-h])-(pawn|file)/g, (_, f, w) => `${f.toUpperCase()} ${w}`).replace(/’/g, "'");
   const plain = sentence => sentence.map(p => p.text).join('');
 
-  return { read, lines, along, wrong, split, words, spoken, plain, NAMES };
+  return { read, lines, later, along, wrong, split, words, spoken, plain, NAMES };
 })();

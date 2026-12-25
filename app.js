@@ -131,7 +131,16 @@
     const v = l.steps[i], t = !owns(l, v) && noteOf(v).also;
     return t ? fromText(t, v.before).map((b, k) => ({ ...b, road: true, also: true, brk: !k, marks: b.marks.map(m => ({ ...m, kind: 'other', quiet: true })) })) : [];
   }
-  const roads = (l, i) => [...(fork(l, i) || []), ...also(l, i)];
+  // The bonus lines of move i: offered by name under the comment, and shown only when asked for. One written with
+  // what else is played is for the side that has to meet it.
+  function bonuses(l, i) {
+    const v = l.steps[i];
+    return (noteOf(v).more || []).filter(x => !x.theirs || !owns(l, v)).map(x => {
+      const base = x.theirs ? v.before : v.after;
+      return { ...fromText(x.title, base)[0], say: '', marks: [], bonus: { ...x, base } };
+    });
+  }
+  const roads = (l, i) => [...(fork(l, i) || []), ...also(l, i), ...bonuses(l, i)];
   // The same line for another side: w, b or wb. The London and the Queen's Gambit Exchange have a line of
   // their own for each colour, under the same label.
   const version = (l, side) => { const all = [...LINES.values()].filter(x => x.side === side); return all.find(x => x.base === l.base) || all.find(x => label(x) === label(l)); };
@@ -807,7 +816,7 @@
       Voice.say(beats.slice(0, named + 1).map(b => b.say), { line: i => { beat = i; drawBeat(); }, done: then, fail: then });
       return drawBeat();
     }
-    const from = t.speak || all ? 0 : made ? named + 1 : t.from || 0, list = (t.speak || beats).slice(from);
+    const from = t.speak || all ? 0 : made ? named + 1 : t.from || 0, list = (t.speak || beats).slice(from).filter(b => !b.bonus);
     const reading = 1200 + 60 * list.map(b => b.say).join(' ').length; // about the time it takes to read it
     beat = -1;
     if ((!Voice.on && !asked) || !Voice.ready || (t.quiet && !asked)) { Voice.stop(); drawBeat(); return onward(reading); }
@@ -833,7 +842,7 @@
   function drawBoard(moved) {
     // While a named move is shown, the board is its position, and no piece can be picked up.
     const tried = tryLine && L.along(tryLine.base, tryLine.moves.slice(0, tryLine.k));
-    const n = replay ?? shown(), s = tried ? tried.at(-1) : stateAt(n), last = tried ? tryLine.moves[tryLine.k - 1].m : n ? line().steps[n - 1].m : null, x = !tried && live() ? step() : null;
+    const n = replay ?? shown(), s = tried ? tried.at(-1) : stateAt(n), last = tried ? tryLine.moves[tryLine.k - 1]?.m : n ? line().steps[n - 1].m : null, x = !tried && live() ? step() : null;
     const myTurn = !tried && replay === null && (ownFirst() || (live() && S.peek < 0 && mine() && S.phase !== 'why')), focus = document.activeElement?.dataset?.i;
     const to = !tried && (ownFirst() || (live() && S.peek < 0)) ? goes(S.sel) : [], own = tried ? '' : early() ? line().side : myTurn && !S.pre.length ? s.turn : '';
     const board = !tried && live() && S.peek < 0 ? premoved(s).board : s.board, blue = new Set(S.pre.flatMap(p => [p.from, p.to]));
@@ -907,7 +916,12 @@
   }
   // Draws what is being said, or everything in the text when nobody is speaking.
   function drawBeat() {
-    if (tryLine) return void ($('marks').innerHTML = playArrow(tryLine.moves[tryLine.k - 1].m));
+    if (tryLine) {
+      // The move just played, and where a bonus line has got to, what its words point at.
+      const { moves, k, marks } = tryLine, now = moves[k - 1];
+      const extra = marks || (k === moves.length ? beats.flatMap(s => s.parts).filter(q => q.then && sameMoves(q.then, moves)).flatMap(q => q.marks) : []);
+      return void ($('marks').innerHTML = (now ? playArrow(now.m) : '') + (extra.length ? `<g class="then">${extra.map(drawMark).join('')}</g>` : ''));
+    }
     if (S.peek >= 0) return void ($('marks').innerHTML = playArrow(line().steps[S.peek].m));
     const t = S.msg && live() && S.phase === 'ask' && (S.msg.marks || S.mode !== 'drill') ? S.msg.marks || [] : null;
     const list = only || t || (dimmed ? [] : beat >= 0 ? beats[beat]?.marks || [] : Voice.busy ? [] : beats.flatMap(b => b.marks)), seen = new Set();
@@ -938,15 +952,24 @@
     if (only) isolation = setTimeout(() => { if (only === marks) { only = null; drawBeat(); } }, 3000);
   }
 
-  // ---------- a series of named moves, played on the board ----------
-  // The button after a series plays it. Back and Forward step through it; a tap on the board, or on the button
-  // again, returns to the lesson. A tap on a move itself only draws that move, like other coloured words.
-  let tryLine = null; // {b, p: which words, base, moves, k: how many are played, head}
+  // ---------- a line, played on the board ----------
+  // The button after a series of named moves plays it, and the card shows only that line: the sentences about it, or
+  // a whole bonus line. Back and Forward step through it and a tap on a move goes to it. The close button, a tap on
+  // the board, or the same button again brings the whole comment back. A tap on a move in the whole comment only
+  // draws that move, like other coloured words.
+  let tryLine = null; // {zoom: what the card shows, b, p: which words, base, moves, k: how many are played, marks, ran}
   let tryTimer = 0;
   const CLOSE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  function openTry(b, p) {
-    if (tryLine?.b === b && tryLine.p === p) return closeTry();
+  const sameMoves = (a, b) => a.length === b.length && a.every((x, i) => x?.san === b[i]?.san);
+  // The sentences about the series that ends at part p of sentence b, and where they are on the card.
+  function lineOf(b, p) {
     const { base, line: moves } = beats[b].parts[p];
+    const about = q => q.line && q.base === base && q.line.length <= moves.length && sameMoves(q.line, moves.slice(0, q.line.length));
+    const from = [...beats.keys()].filter(k => k === b || (!beats[k].bonus && beats[k].parts?.some(about)));
+    return { beats: from.map(k => beats[k]), from };
+  }
+  // The board goes k moves into a line.
+  function seek(zoom, b, p, base, moves, k, marks) {
     clearTimeout(timer);
     clearTimeout(tryTimer);
     stopLead();
@@ -955,14 +978,49 @@
     only = null;
     S.sel = -1;
     S.pre = [];
-    $('coach').classList.remove('saying');
-    $('coach').querySelectorAll('.s.on').forEach(e => e.classList.remove('on'));
-    const head = tryLine ? tryLine.head : $('coach').querySelector('.head').innerHTML;
+    tryLine = { zoom, b, p, base, moves, k, marks };
+    drawCoach();
+    drawTry(k > 0);
+  }
+  function playLine(zoom, b, p) {
+    const { base, line: moves } = zoom.beats[b].parts[p];
     // With movement turned off, straight to the move asked for; otherwise the line is played from its start.
-    tryLine = { b, p, base, moves, k: calm.matches ? moves.length : moves.findIndex(x => x) + 1, head };
-    drawTry(true);
-    const more = () => { if (tryLine?.b === b && tryLine.p === p && tryLine.k < moves.length) { tryTimer = setTimeout(() => { tryLine.k++; if (!moves[tryLine.k - 1]) tryLine.k++; drawTry(true); more(); }, 700); } };
+    seek(zoom, b, p, base, moves, calm.matches ? moves.length : moves.findIndex(x => x) + 1);
+    const on = tryLine, more = () => { if (tryLine === on && on.k < moves.length) tryTimer = setTimeout(() => { on.k++; if (!moves[on.k - 1]) on.k++; drawTry(true); more(); }, 700); };
+    on.ran = true;
+    drawTryHead();
     more();
+  }
+  function openTry(b, p) {
+    if (tryLine?.ran && tryLine.b === b && tryLine.p === p) return closeTry();
+    if (tryLine) return playLine(tryLine.zoom, b, p);
+    const zoom = { ...lineOf(b, p), top: $('coach').scrollTop };
+    playLine(zoom, zoom.from.indexOf(b), p);
+  }
+  // A bonus line: the card shows all of it and it is read out, while the board plays what its name promises, the
+  // first series in it.
+  function openMore(k) {
+    const { title, text, base } = beats[k].bonus;
+    const told = L.later(L.lines(L.read(text), base), base).map(parts => ({ parts, say: L.spoken(L.plain(parts)), marks: [] }));
+    const find = test => told.flatMap((s, b) => s.parts.map((q, p) => (test(s.parts, q) ? [b, p] : null))).find(Boolean);
+    const [b, p] = find(ends) || find((parts, q) => q.line);
+    playLine({ title, beats: told, top: $('coach').scrollTop }, b, p);
+    if (!Voice.on || !Voice.ready) return;
+    const light = i => {
+      if (tryLine?.zoom.beats !== told) return;
+      $('coach').classList.toggle('saying', i >= 0);
+      $('coach').querySelectorAll('.s').forEach(e => e.classList.toggle('on', +e.dataset.k === i));
+    };
+    Voice.say(told.map(s => s.say), { line: light, done: () => light(-1), fail: () => light(-1) });
+  }
+  // A tap on a word of the line on the card takes the board to the position it is about. Outside a bonus, words that
+  // are not a move bring the whole comment back and show their drawings there.
+  function goTo(b, p) {
+    const q = beats[b].parts[p], moves = q.line || q.then;
+    if (moves) return seek(tryLine.zoom, b, p, q.base, moves, moves.length, q.line ? null : q.marks);
+    const k = tryLine.zoom.from[b];
+    closeTry();
+    isolate(beats[k].parts[p].marks);
   }
   function drawTry(moving) {
     $('boardwrap').classList.add('trying');
@@ -972,10 +1030,11 @@
     drawSteps();
   }
   function drawTryHead() {
-    const { b, p, base, moves, k } = tryLine, at = L.along(base, moves.slice(0, k - 1)).at(-1), all = moves.filter(x => x).length;
-    const head = $('coach').querySelector('.head');
-    head.innerHTML = `<button class="say" data-act="untry" aria-label="Back to the lesson" title="Back to the lesson">${CLOSE}</button>Showing ${at.full}${at.turn === 'w' ? '.' : '...'}${esc(moves[k - 1].san)}${all > 1 ? `<small>${moves.slice(0, k).filter(x => x).length} of ${all}</small>` : ''}`;
-    $('coach').querySelectorAll('.mk, .play').forEach(e => e.classList.toggle('on', e.matches('.play') && +e.dataset.b === b && +e.dataset.p === p));
+    const { zoom, b, p, base, moves, k, ran } = tryLine, all = moves.filter(x => x).length;
+    const at = k && L.along(base, moves.slice(0, k - 1)).at(-1), move = k ? `${at.full}${at.turn === 'w' ? '.' : '...'}${moves[k - 1].san}` : '';
+    const what = zoom.title ? `Bonus: ${esc(zoom.title)}` : `Showing ${esc(move)}`;
+    $('coach').querySelector('.head').innerHTML = `<button class="say" data-act="untry" aria-label="Back to the lesson" title="Back to the lesson">${CLOSE}</button>${what}${all > 1 && k ? `<small>${moves.slice(0, k).filter(x => x).length} of ${all}</small>` : ''}`;
+    $('coach').querySelectorAll('.mk, .play').forEach(e => e.classList.toggle('on', e.matches(ran ? '.play' : '.mk') && +e.dataset.b === b && +e.dataset.p === p));
   }
   function stepTry(d) {
     clearTimeout(tryTimer);
@@ -983,15 +1042,17 @@
     while (k > 0 && k <= tryLine.moves.length && !tryLine.moves[k - 1]) k += d;
     if (k < 1 || k > tryLine.moves.length) return closeTry();
     tryLine.k = k;
+    tryLine.marks = null;
     drawTry(d > 0);
   }
   function closeTry() {
-    const { head } = tryLine;
+    const { zoom } = tryLine;
     tryLine = null;
     clearTimeout(tryTimer);
+    Voice.stop();
     $('boardwrap').classList.remove('trying');
-    $('coach').querySelector('.head').innerHTML = head;
-    $('coach').querySelectorAll('.mk, .play').forEach(e => e.classList.remove('on'));
+    drawCoach();
+    $('coach').scrollTop = zoom.top;
     drawBoard();
     drawBeat();
     drawSteps();
@@ -1015,26 +1076,46 @@
     const at = `data-b="${k}" data-p="${i}"`, words = `<span role="button" tabindex="0" class="mk ${p.line ? 'move' : p.marks[0].kind}" ${at}>${esc(p.text)}</span>`;
     return ends(parts, p) ? `<span class="nb">${words}<button class="play" ${at} aria-label="Play these moves on the board" title="Play these moves">${PLAY}</button></span>` : words;
   };
+  // A sentence on the card: its coloured words can be tapped, and the name of a lesson opens it.
+  const inked = (b, k) => b.parts.map((p, i) => (p.marks ? tappable(b.parts, p, k, i) : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : esc(p.text))).join('');
+  const sentence = (b, k) => `<span class="s" data-k="${k}">${inked(b, k)}</span>`;
+  // Keep the words on the screen: a little smaller before they have to scroll.
+  function fit() {
+    $('coach').style.fontSize = '';
+    for (let px = 16; px >= 14 && $('coach').scrollHeight > $('coach').clientHeight + 1; px--) $('coach').style.fontSize = px + 'px';
+  }
+  // Only the line being looked at.
+  function drawLine() {
+    beats = tryLine.zoom.beats;
+    dimmed = false;
+    $('coach').classList.remove('dim', 'saying');
+    $('coach').innerHTML = `<p class="head"></p><p>${beats.map(sentence).join(' ')}</p>`;
+    $('coach').scrollTop = 0;
+    drawTryHead();
+    fit();
+  }
   function drawCoach(short = 0) {
+    if (tryLine) return drawLine();
     const t = script(), acts = [...(t.acts || []), ...(t.sides || []).map(c => ['to-' + c, badge(c), 'icon', c === 'wb' ? 'Practice both sides' : `Play it as ${colour(c)}`])];
-    beats = short ? t.beats.slice(0, -short) : t.beats;
-    const said = roads => beats.map((b, k) => (b.silent || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}<span class="s" data-k="${k}">${b.parts.map((p, i) => (p.marks ? tappable(b.parts, p, k, i) : p.lesson ? `<span role="link" tabindex="0" class="lk" data-lesson="${esc(p.lesson)}" title="Open this lesson">${esc(p.text)}</span>` : esc(p.text))).join('')}</span>`)).filter(Boolean).join(' ');
+    // Bonus lines go last, and are never left out to save room.
+    const comment = t.beats.filter(b => !b.bonus), bonus = t.beats.filter(b => b.bonus);
+    beats = [...(short ? comment.slice(0, -short) : comment), ...bonus];
+    const said = roads => beats.map((b, k) => (b.silent || b.bonus || !!b.road !== roads ? '' : `${b.brk && beats.slice(0, k).some(x => !x.silent && !!x.road === roads) ? '<br>' : ''}${sentence(b, k)}`)).filter(Boolean).join(' ');
     const words = said(false), roads = said(true), silent = both(line()) && !beats.length && !t.speak; // both sides: only hints and corrections are read
-    $('coach').innerHTML = `<p class="head">${Voice.ready && !silent ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.moves || ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
+    const offers = beats.map((b, k) => (b.bonus ? `<p class="extra" data-more="${k}"><span><b>Bonus:</b> ${inked(b, k)}</span><button class="play" aria-label="Show this line" title="Show this line">${PLAY}</button></p>` : '')).join('');
+    $('coach').innerHTML = `<p class="head">${Voice.ready && !silent ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.moves || ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${offers}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').classList.toggle('dim', !!t.dim);
     dimmed = !!t.dim;
     $('coach').scrollTop = 0;
-    // Keep the words on the screen: a little smaller before they have to scroll.
-    $('coach').style.fontSize = '';
-    for (let px = 16; px >= 14 && $('coach').scrollHeight > $('coach').clientHeight + 1; px--) $('coach').style.fontSize = px + 'px';
+    fit();
     // A long list of mistakes scrolls anyway, so it stays easy to read.
     if ($('coach').querySelector('ul.missed') && !t.again && $('coach').scrollHeight > $('coach').clientHeight + 1) $('coach').style.fontSize = '16px';
     // Still too long: leave out the other roads, the least important part. A note on what else is played stays whole:
     // half of it would be no use, so the card scrolls.
-    if (beats.at(-1)?.road && !beats.at(-1).also && beats.at(-1).marks.length && $('coach').scrollHeight > $('coach').clientHeight + 1) return drawCoach(short + 1);
+    const last = beats.at(-1 - bonus.length);
+    if (last?.road && !last.also && last.marks.length && $('coach').scrollHeight > $('coach').clientHeight + 1) return drawCoach(short + 1);
     const b = t.msg ? $('coach').querySelector('.bad') : null;
     if (b && $('coach').scrollHeight > $('coach').clientHeight + 1) $('coach').scrollTop = b.offsetTop - $('coach').offsetTop - 8;
-    if (tryLine) { tryLine.head = $('coach').querySelector('.head').innerHTML; drawTryHead(); }
   }
 
   function drawSteps() {
@@ -1274,10 +1355,14 @@
   $('who').onchange = e => { Voice.choose(prefs.who = e.target.value); local('prefs', prefs); drawVoice(); };
   $('speed').onchange = e => { prefs.speed = +e.target.value; local('prefs', prefs); Voice.speed(prefs.speed); };
   $('coach').onclick = e => {
-    const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk'), play = e.target.closest('.play');
+    const a = e.target.closest('[data-act]')?.dataset.act, m = e.target.closest('.mk'), play = e.target.closest('.play'), more = e.target.closest('[data-more]');
     if (a === 'untry') return closeTry();
+    if (more && !m) return openMore(+more.dataset.more);
     if (play) return openTry(+play.dataset.b, +play.dataset.p);
-    if (m) { if (tryLine) closeTry(); clearTimeout(timer); Voice.stop(); beat = -1; return isolate(marksOf(m)); }
+    if (m) {
+      if (tryLine) return goTo(+m.dataset.b, +m.dataset.p);
+      clearTimeout(timer); Voice.stop(); beat = -1; return isolate(marksOf(m));
+    }
     const to = e.target.closest('[data-lesson]');
     if (to) return open(to.dataset.lesson);
     // A missed move: its position and an arrow for the move. Again: back to where the lesson is.
