@@ -69,12 +69,16 @@ Words used here:
 
 ### Start of a lesson
 
-- Learn starts with the idea of the opening for that side, and the player's record. Buttons: "Start" and
-  "Skip to practice". Once heard, they are "Skip to practice" and "Learn it again".
+- Learn starts with a first page: the line's idea for that side, under the lesson's name and side. The board
+  shows the position the idea is about, not the start: it plays the moves up to there, "After 3.Bb5", and then
+  each sentence draws what it says. The player's record follows.
+- Its buttons are "Start" and "Skip to practice". Once heard, they are "Skip to practice" and "Learn it again".
+  A tap on the board starts the lesson too. The lesson begins from the first move.
 - Small icons open the same line from the other side, or for both sides.
 - Learn buttons that replay a line go straight to the first move.
 - Practice shows the record until the player's first move, with the side icons and a "Learn it" or
   "Learn it again" button (not for both sides).
+- A lesson with bonus lines offers each for practice there, above the record.
 - The record shows the history of practice runs (a green ✓ for a clean one, else the number of mistakes
   in red), when the lesson was last played, the next review, and each missed move with how often and
   when. Tapping a missed move shows its position and an arrow.
@@ -175,12 +179,25 @@ One screen, with no second screen after it:
 - Without: "Learn again" and "Practice again", then what to do next with its own "Learn" and "Practice".
 - After practice of both sides, Learn opens the side that missed more.
 
+### Bonus lines
+
+- A lesson's bonus lines can each be practiced, from its first screen or the screen after a run. Practice of
+  both sides has none.
+- It plays from the first move of the game to where the line leaves it, then the line's own moves.
+- What is practiced is what is worth playing: the side that meets a trap practices the right answer, a line
+  that punishes a mistake is practiced by the side that punishes, and a threat is practiced after the other
+  side misses it with a quiet move.
+- The lesson's usual move, played where the bonus line leaves it, is not a miss.
+- It ends with its own summary: "Practice again", "Practice the main line" and the other bonus lines.
+- A run without mistakes marks the line with ✓. It has no review dates and does not count toward a level.
+
 ## Progress and review
 
 ### What is kept
 
 - One record for each lesson, under the lesson's key, in the browser's local storage.
-- A record has a review level from 0 to 6, a due date, the last 20 runs and the moves that were missed.
+- A record has a review level from 0 to 6, a due date, the last 20 runs, the moves that were missed and the
+  clean runs of each bonus line.
 - Keys never change, and new code must still read old records.
 
 ### Review dates
@@ -267,7 +284,8 @@ The first of these that applies:
   never cut. After that the card scrolls.
 - Left and Right are Back and Forward, and never leave a finished line. Tab reaches the board, where arrows
   move between squares and Enter picks up and puts down. Escape closes a shown move.
-- The address holds the lesson, the mode and the move, such as `?line=it-quiet&mode=learn&move=3`.
+- The address holds the lesson, the mode and the move, such as `?line=it-quiet&mode=learn&move=3`, and the
+  bonus line being practiced.
 - A reload goes on from the same place, with the mistakes and hints of the run. A link opened fresh goes
   to that move in Learn, and to the start in Practice.
 - Browser back returns to My journey.
@@ -298,9 +316,15 @@ Each move has a note: `{problem | why | after | also}`.
 | also (optional) | What else is often played instead, and the answer | Learn, other side's moves | the position before |
 
 - Every note has a problem, a why and an after. It is written once for each position and move.
-- `++ Title: text` at the end of a part is a bonus line, for a deeper line that would crowd the board.
-  Coloured words after a named move in it are about the position after that move. Written in the also part
-  it is for the other side's moves, like that part.
+- A line's `idea` is its first page: two or three sentences for each side, and `at`, the move of the line after
+  which they are shown, such as `3.Bb5`. Their drawings are checked on that position, and the rules below
+  for wording and drawings apply to them.
+- `++ Title [sides moves]: text` at the end of a part is a bonus line, for a deeper line that would crowd
+  the board. Coloured words after a named move in it are about the position after that move. Written in the
+  also part it is for the other side's moves, like that part.
+- The brackets give the moves the bonus line is practiced with, from where it leaves the game, and who
+  practices them: `w`, `b` or `wb`, as in `[w 3...Nd4 4.Nxd4]`. One in the also part is for the side that
+  replies.
 - Notes are shared by all lines and both sides, so why and after speak of White and Black, never "you".
   Only one side sees the problem and what else is played, so those may say "you".
 - The problem must not name or draw the move.
@@ -317,7 +341,7 @@ Each move has a note: `{problem | why | after | also}`.
 - Named moves are numbered as in the game, such as `8...Nxd4`. A pawn move that follows another move
   needs its own number.
 - The text is read aloud, so it must make sense when heard.
-- No `;`, `[`, `]`, `{`, `}`, `|` or backticks inside a part.
+- No `;`, `[`, `]`, `{`, `}`, `|` or backticks inside a part, apart from a bonus line's brackets.
 - When one unclear comment is reported, fix the similar ones too.
 
 `<words:marks>` ties words to drawings. Separate marks with commas.
@@ -334,8 +358,9 @@ Each move has a note: `{problem | why | after | also}`.
 
 ## Lines and the journey (`openings.js`, `course.js`)
 
-- An opening has its first moves and its idea for White and for Black.
-- A line has a name, a key for each side it is offered from, its moves with notes and a plan for each side.
+- An opening has its first moves and its idea for White and for Black, both shown in Browse openings.
+- A line has a name, a key for each side it is offered from, its moves with notes, and for each side the idea
+  on its first page and a plan.
 - A key is where progress is stored. Never change or reuse one.
 - Every lesson stands on the journey exactly once, with a short label and one sentence on why to learn it.
 - White and Black take turns where they can.

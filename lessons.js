@@ -139,14 +139,15 @@ globalThis.Lessons = (() => {
   }
 
   // Splits '{problem | why the move was played | the position after it}', with '| what else is played here' if wanted.
-  // '++ Title: text' at the end of a part is a bonus: a deeper line, offered by its title and shown when asked for.
+  // '++ Title [sides moves]: text' at the end of a part is a bonus: a deeper line, offered by its title and shown when
+  // asked for. The brackets say who can practice it, w, b or wb, and with which moves from where it leaves the game.
   const split = note => {
     const more = [];
     const [a, b, c, d] = note.split(/\s*\|\s*/).map((part, i) => {
       const [main, ...deeper] = part.split('++');
       for (const x of deeper) {
-        const [title, ...text] = x.split(':');
-        more.push({ title: title.trim(), text: text.join(':').trim(), theirs: i === 3 });
+        const [head, ...text] = x.split(':'), drill = /^(.*?)\s*\[(w|b|wb) ([^\]]+)\]$/.exec(head.trim());
+        more.push({ title: drill ? drill[1] : head.trim(), text: text.join(':').trim(), theirs: i === 3, ...(drill && { sides: drill[2], moves: drill[3].trim() }) });
       }
       return main.trim();
     });

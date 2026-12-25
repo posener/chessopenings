@@ -31,13 +31,32 @@ const test = (id, where, text, s, deeper) => {
   if (process.argv.includes('--lines')) for (const p of got.flat()) if (p.line) console.log(id, where, '|', p.text, '=', p.line.map(x => (x ? x.san : '-')).join(' '));
   return got;
 };
+// A bonus line's practice moves must be legal from where it leaves the game, numbered as in the game, and have moves
+// for each side that practices it. One written with what else is played is for the side that replies.
+const practice = (id, prev, x, from) => {
+  if (!x.moves) return say('bonus without moves to practice', id, prev.san);
+  let t = from;
+  const moved = new Set();
+  for (const w of x.moves.split(' ')) {
+    const [, n, dots, san] = /^(?:(\d+)(\.\.\.|\.))?(.+)$/.exec(w);
+    if (n && (+n !== t.full || (dots === '...') !== (t.turn === 'b'))) say('practice moves numbered wrong', id, prev.san, w);
+    const m = R.find(t, san);
+    if (!m || R.san(t, m) !== san) return say('practice move not legal', id, prev.san, w);
+    moved.add(t.turn);
+    t = R.make(t, m);
+  }
+  if ([...x.sides].some(c => !moved.has(c))) say('no move to practice for a side', id, prev.san, x.moves);
+  if (x.theirs && x.sides !== (prev.s.turn === 'w' ? 'b' : 'w')) say('only the side replying can practice this', id, prev.san, x.sides);
+};
 let lines = 0;
 for (const o of OPENINGS) for (const l of o.lines) {
   const id = l.key.w || l.key.b; lines++;
   for (const c of 'wb') if (l.key[c]) { if (keys.has(l.key[c])) say('duplicate key', l.key[c]); keys.add(l.key[c]); if (!l.plan[c]) say('no plan', id, c); }
-  let s = R.load(), prev = null;
+  let s = R.load(), prev = null, pictured = null, ply = 0; // pictured: the position of its first page
   // The app's reader takes ; as the start of a comment and [ ] as a tag, so notes must not use them.
-  if (/[;\[\]]/.test(l.moves)) say('no ; [ or ] in notes', id, (l.moves.match(/.{0,40}[;\[\]].{0,20}/) || [''])[0]);
+  // Only the moves to practice a bonus line with stand in [ ], before the colon of its title.
+  const text = l.moves.replace(/(\+\+[^:{}|\[]*)\[(?:w|b|wb) [^\];]*\]:/g, '$1:');
+  if (/[;\[\]]/.test(text)) say('no ; [ or ] in notes', id, (text.match(/.{0,40}[;\[\]].{0,20}/) || [''])[0]);
   for (const t of l.moves.match(/\{[^}]*\}|[^\s{}]+/g)) {
     if (t[0] === '{') {
       if (notes.has(prev.k)) say('two notes', id, prev.san, 'and', notes.get(prev.k));
@@ -53,6 +72,7 @@ for (const o of OPENINGS) for (const l of o.lines) {
         if (!x.title || !x.text) say('bonus without a title or a text', id, prev.san);
         test(id, prev.san + ' bonus title', x.title, x.theirs ? prev.s : s);
         test(id, prev.san + ' bonus', x.text, x.theirs ? prev.s : s, true);
+        practice(id, prev, x, x.theirs ? prev.s : s);
       }
       // The problem text is a hint in practice: it must not give the move away.
       const named = prev.san.replace(/[+#x]/g, ''), said = L.read(n.ask || '').map(L.plain).join(' ');
@@ -66,8 +86,15 @@ for (const o of OPENINGS) for (const l of o.lines) {
     const san = R.san(s, m); if (san !== t) say('notation', id, t, san);
     prev = { k: R.fen(s).split(' ').slice(0, 2).join(' ') + san, san, s, m }; moves++;
     all.push([id, prev.k, san]); s = R.make(s, m);
+    if (`${Math.ceil(++ply / 2)}${ply % 2 ? '.' : '...'}${san}` === l.idea?.at) pictured = s;
   }
   for (const c of 'wb') if (l.plan[c]) test(id, 'plan ' + c, l.plan[c], s);
+  // The first page of a lesson: a text for each side, drawn on the position after the move it names.
+  if (!pictured) say('first page without a move of the line', id, l.idea?.at);
+  else for (const c of 'wb') {
+    if (!l.key[c] !== !l.idea[c]) say(l.key[c] ? 'no first-page text' : 'first-page text for a side that is not offered', id, c);
+    if (l.idea[c]) test(id, 'first page ' + c, l.idea[c], pictured);
+  }
 }
 for (const [id, k, san] of all) if (!notes.has(k)) say('no reason', id, san);
 
