@@ -208,10 +208,11 @@
       client_id: GOOGLE, redirect_uri: new URL('./', location.href).href, response_type: 'id_token', scope: 'openid profile', nonce: t.nonce, state: t.state, prompt: 'select_account',
     });
   }
-  function put(kind, id, value) {
+  // `quiet`: kept here only for now, as during a game, and sent with the next change.
+  function put(kind, id, value, quiet) {
     prog.set(id, { ...value, last: Date.now() });
     keep();
-    if (account) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
+    if (account && !quiet) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
   }
   async function call(path, body) {
     const res = await fetch(SYNC + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(account ? { authorization: 'Bearer ' + account.token } : {}) }, body: body && JSON.stringify(body) });
@@ -229,10 +230,12 @@
         const there = (await call('/progress')).docs || {};
         let changed = false;
         for (const [id, v] of Object.entries(there)) if ((v.last || 0) > (prog.get(id)?.last || 0)) { prog.set(id, v); changed = true; }
-        const out = {};
-        for (const [id, v] of prog) if ((v.last || 1) > (there[id]?.last || 0)) out[id] = { ...v, last: v.last || 1 };
-        if (Object.keys(out).length) await call('/progress', { docs: out });
-        if (changed) { keep(); learnt(); drawList(); drawTop(); if (S.phase === 'advice' && !S.at) suggest(); }
+        const out = [];
+        for (const [id, v] of prog) if ((v.last || 1) > (there[id]?.last || 0)) out.push([id, { ...v, last: v.last || 1 }]);
+        // Lessons go first, in batches the server takes. A record too long for it stays on this device.
+        const send = out.filter(([, v]) => JSON.stringify(v).length <= 4096).sort(([a], [b]) => a.startsWith('match.') - b.startsWith('match.'));
+        for (let i = 0; i < send.length; i += 50) await call('/progress', { docs: Object.fromEntries(send.slice(i, i + 50)) });
+        if (changed) { keep(); learnt(); drawList(); drawTop(); Board.changed(); if (S.phase === 'advice' && !S.at) suggest(); }
         drawAccount();
       } catch (e) {
         if (account) drawAccount(e.status ? 'Syncing failed. It will try again.' : 'Offline. Your progress will sync when you are back online.');
@@ -825,7 +828,7 @@
   // play moves it for you.
   let pointed = '';
   const spot = () => `${S.id} ${S.at}`;
-  const selfTurn = () => !onHome() && !tryLine && live() && S.mode === 'learn' && S.peek < 0 && S.phase === 'ask' && !S.msg && mine();
+  const selfTurn = () => inLesson() && !tryLine && live() && S.mode === 'learn' && S.peek < 0 && S.phase === 'ask' && !S.msg && mine();
   function point(ms, wait = 800) {
     const at = spot(), still = () => selfTurn() && spot() === at;
     clearTimeout(timer);
@@ -842,7 +845,7 @@
     }, ms);
   }
   // Reads the current part. `made`: your move is on the board, so what is left is the explanation.
-  const coming = () => !onHome() && !tryLine && S.mode === 'learn' && S.peek < 0
+  const coming = () => inLesson() && !tryLine && S.mode === 'learn' && S.peek < 0
     && (live() ? S.phase === 'coming' : reopened() && !owns(line(), line().steps[S.view]));
   // Their piece moves by itself once the title is read; the explanation is then read from where it stopped.
   function bring(ms) {
@@ -856,7 +859,7 @@
     }, ms);
   }
   function narrate(asked, all, made) {
-    if (onHome()) return Voice.stop();
+    if (!inLesson()) return Voice.stop();
     const t = script(), named = beats.findIndex(b => b.move);
     const theirsNext = coming();
     if (!t.speak && named >= 0 && (theirsNext || selfTurn())) {
@@ -1397,7 +1400,7 @@
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && tryLine && !document.querySelector('dialog[open]')) { e.preventDefault(); return closeTry(); }
     const b = { ArrowLeft: $('prev'), ArrowRight: $('main') }[e.key];
-    if (!b || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || onHome() || document.querySelector('dialog[open]') || e.target.closest?.('input,select,textarea')) return;
+    if (!b || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !inLesson() || document.querySelector('dialog[open]') || e.target.closest?.('input,select,textarea')) return;
     e.preventDefault();
     if (b.disabled || (!tryLine && b === $('main') && live() && S.peek < 0 && ['end', 'advice'].includes(S.phase))) return;
     b.click();
@@ -1448,7 +1451,7 @@
 
   // The menu button sits left of the title where the title bar shows, else above the board.
   const roomy = matchMedia('(min-width:641px) and (min-height:481px)');
-  const placeMenu = () => (onHome() ? $('hometop') : roomy.matches ? $('top') : $('bar')).prepend($('more'));
+  const placeMenu = () => (onHome() ? $('hometop') : !$('match').hidden ? $('mtop') : roomy.matches ? $('top') : $('bar')).prepend($('more'));
   // The way back to My journey ends the same bar.
   const placeBack = () => (roomy.matches ? $('top') : $('bar')).append($('home-back'));
   roomy.addEventListener('change', () => { placeMenu(); placeBack(); });
@@ -1460,6 +1463,7 @@
   // The app opens on My journey, at its top, where the Next card is. A lesson takes the screen; going back, or the
   // browser's back button, returns to the journey and scrolls down to that lesson.
   function onHome() { return !$('home').hidden; }
+  function inLesson() { return !$('trainer').hidden; }
   let glide = 0;
   function showStop(id) {
     clearTimeout(glide);
@@ -1473,10 +1477,11 @@
     }, 250);
   }
   function showHome() {
-    const from = onHome() ? '' : S.id; // not when the app opens: it starts at the top
+    const from = inLesson() ? S.id : ''; // not when the app opens: it starts at the top
     clearTimeout(timer);
     stopFirst();
     Voice.stop();
+    Board.close();
     $('home').hidden = false;
     $('trainer').hidden = true;
     $('tomap').hidden = true;
@@ -1486,26 +1491,32 @@
     if (from) showStop(from);
   }
   function showLesson() {
-    if (!onHome()) return;
+    if (inLesson()) return;
+    const up = history.state?.board ? history.state.board.depth + 1 : 1; // the entries back to My journey
+    Board.close();
     $('home').hidden = true;
     $('trainer').hidden = false;
     $('tomap').hidden = false;
     placeMenu();
     scrollTo(0, 0);
-    if (!history.state?.lesson) history.pushState({ lesson: true }, '');
+    if (!history.state?.lesson) history.pushState({ lesson: true, up }, '');
   }
-  function goHome() { if (history.state?.lesson) history.back(); else showHome(); }
+  function goHome() {
+    const up = history.state?.board?.depth || (history.state?.lesson ? history.state.up || 1 : 0);
+    if (up) history.go(-up); else showHome();
+  }
   addEventListener('popstate', e => {
-    if (!e.state?.lesson) { if (!onHome()) showHome(); }
+    if (e.state?.board) Board.show(e.state.board);
+    else if (!e.state?.lesson) { if (!onHome()) showHome(); }
     else if (fits(e.state.S)) restore(e.state);
-    else if (onHome()) { showLesson(); show(); }
+    else if (!inLesson()) { showLesson(); show(); }
   });
   // Where the learner is goes into the address: the line, the mode and the move. The history entry also holds the
   // whole run, mistakes and hints included, so a reload goes on from the same place.
   function remember() {
-    if (onHome()) return;
+    if (!inLesson()) return;
     const n = shown();
-    try { history.replaceState({ lesson: true, S: { ...S, sel: -1 }, around }, '', `?${new URLSearchParams({ line: S.id, mode: S.mode === 'drill' ? 'practice' : 'learn', ...(S.drill && { bonus: S.drill }), ...(n && { move: n }) })}`); } catch { /* the browser limits how often */ }
+    try { history.replaceState({ lesson: true, up: history.state?.up, S: { ...S, sel: -1 }, around }, '', `?${new URLSearchParams({ line: S.id, mode: S.mode === 'drill' ? 'practice' : 'learn', ...(S.drill && { bonus: S.drill }), ...(n && { move: n }) })}`); } catch { /* the browser limits how often */ }
   }
   const fits = s => !!s?.phase && LINES.has(s.id) && s.at <= ((s.drill ? drillLine(s.id, s.drill) : LINES.get(s.id))?.steps.length ?? -1);
   function restore(was) {
@@ -1568,7 +1579,7 @@
   $('signout').onclick = signOut;
   $('gsignin').onclick = goSignIn;
   const outside = (e, d) => { const b = d.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
-  const resume = () => { if (away) return void (away = false); if (live() && S.phase === 'wait') reply(500); else if (S.pre.length) timer = setTimeout(playPre, 500); else narrate(); };
+  const resume = () => { if (away || !inLesson()) return void (away = false); if (live() && S.phase === 'wait') reply(500); else if (S.pre.length) timer = setTimeout(playPre, 500); else narrate(); };
   side.onclick = e => { if (e.target.closest('[data-close]') || outside(e, side)) side.close(); };
   side.addEventListener('close', resume);
   // The opening list and the instructions open from the menu, over the board.
@@ -1581,6 +1592,7 @@
     d.addEventListener('close', resume);
   }
   $('tomap').onclick = () => { away = true; side.close(); goHome(); };
+  $('toboard').onclick = () => { away = true; side.close(); Board.open(); };
   $('levels').onclick = e => { const b = e.target.closest('[data-id]'); if (b) open(b.dataset.id); };
   addEventListener('resize', () => { if (onHome() && wide() !== cols) drawMap(); });
   $('moves').onclick = e => { const b = e.target.closest('[data-ply]'); if (b) look(+b.dataset.ply); };
@@ -1619,6 +1631,8 @@
     // My journey always opens at its top; the browser must not put an old scroll position back.
     history.scrollRestoration = 'manual';
     if (onHome()) showHome();
+    // A game on the Mobile Chess Board is taken up again, once the rest of this script has run.
+    queueMicrotask(() => Board.restore(history.state, place));
   };
   hot?.ready ? hot.ready(boot) : boot(hot?.data);
 
@@ -1649,7 +1663,7 @@
   const sheet = $('offer');
   function offerOnce() {
     if (local('offered') || framed || installed() || (!offer && !apple)) return;
-    if (document.querySelector('dialog[open]')) return void setTimeout(offerOnce, 5000);
+    if (document.querySelector('dialog[open]') || Board.playing()) return void setTimeout(offerOnce, 5000);
     local('offered', true);
     $('offer-text').textContent = offer ? 'It opens from your home screen, full screen, and works offline.' : 'Tap Share, then Add to Home Screen. It then opens full screen and works offline.';
     $('offer-yes').textContent = offer ? 'Install' : 'Got it';
@@ -1662,11 +1676,11 @@
   if (apple) setTimeout(offerOnce, 2500);
 
   // ---------- screen always on ----------
-  // Only while a board is showing, not on My journey. The browser lets go of the lock whenever the page is hidden,
-  // so it is asked again when the page comes back.
+  // Only while a board is showing, not on My journey, and always during a game on the Mobile Chess Board. The
+  // browser lets go of the lock whenever the page is hidden, so it is asked again when the page comes back.
   let lock = null, asking = false;
   const canLock = 'wakeLock' in navigator;
-  const wanted = () => !!prefs.awake && !onHome() && document.visibilityState === 'visible';
+  const wanted = () => document.visibilityState === 'visible' && (Board.playing() || (!!prefs.awake && (inLesson() || Board.reviewing())));
   async function keepOn(asked) {
     if (!wanted()) { lock?.release().catch(() => {}); lock = null; return drawAwake(); }
     if (!canLock || lock || asking) return drawAwake();
@@ -1695,7 +1709,7 @@
   };
   document.addEventListener('visibilitychange', () => keepOn());
   new MutationObserver(() => keepOn()).observe($('home'), { attributeFilter: ['hidden'] });
-  addEventListener('pointerdown', () => { if (prefs.awake && !lock) keepOn(); }, true);
+  addEventListener('pointerdown', () => { if (!lock && wanted()) keepOn(); }, true);
   keepOn();
   drawAccount();
   if (arrived?.token) signIn(arrived.token, arrived.nonce);
@@ -1705,4 +1719,20 @@
   Voice.connect($('slot')).catch(() => {});
   // The natural voice was taken out. Frees the space its download took on devices that had it.
   navigator.storage?.getDirectory?.().then(d => d.removeEntry('voice', { recursive: true })).catch(() => {});
+
+  // ---------- two players ----------
+  // The Mobile Chess Board (board.js) keeps its series and games with the lesson records, so they sync the same way.
+  Board.init({
+    records: prog, esc, badge,
+    put: (id, value, quiet) => put('match', id, value, quiet),
+    home: () => goHome(),
+    keepOn: () => keepOn(),
+    placed: () => placeMenu(),
+    // The other screens give way, and a lesson stops where it is.
+    leave: () => {
+      if (inLesson()) { clearTimeout(timer); stopFirst(); tryLine = null; Voice.stop(); beat = -1; }
+      $('home').hidden = $('trainer').hidden = true;
+      $('tomap').hidden = false;
+    },
+  });
 }

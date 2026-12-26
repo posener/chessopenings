@@ -7,7 +7,7 @@ Every change follows it, and every change that affects it updates it (see [AGENT
 
 Teach chess openings by their reasons, not by memory. The player learns why each move is played and
 what the position is like after it, in words, drawings and voice. Then the player practices the moves
-until they stay.
+until they stay. The app is also a chess board for two people on one phone, the Mobile Chess Board.
 
 Words used here:
 
@@ -30,7 +30,7 @@ Words used here:
 ## My journey (the home screen)
 
 - The app opens here, at the top of the page, and does not scroll by itself. A reload or a link to a
-  lesson opens that lesson instead.
+  lesson or to the Mobile Chess Board opens that instead.
 - The top bar has the menu button, the app name, "X of Y mastered" and, when lessons are due,
   "N to go back to". A lesson is mastered once it was practiced with no mistakes. Bonus lessons are not
   counted in "X of Y".
@@ -198,6 +198,8 @@ One screen, with no second screen after it:
 - One record for each lesson, under the lesson's key, in the browser's local storage.
 - A record has a review level from 0 to 6, a due date, the last 20 runs, the moves that were missed and the
   clean runs of each bonus line.
+- Each series and each game on the Mobile Chess Board is a record too, under `match.<series>` and
+  `match.<series>.<game>`. A game keeps its moves, result and clocks, and is saved after every move.
 - Keys never change, and new code must still read old records.
 
 ### Review dates
@@ -264,16 +266,55 @@ The first of these that applies:
   attacking two pieces, is drawn once the board gets there.
 - Arrows are above the squares and pieces. The board does not move or resize when things appear around it.
 
+## Mobile Chess Board
+
+Two people play a series of games on one phone. It lies between them, one player at each narrow side. It is
+opened from the menu.
+
+### Series
+
+- The first screen has "New series" and the stored series, the latest played first, each with its time, number
+  of games and score.
+- A new series asks for each player's time: 1+0, 3+2, 5+0, 5+3, 10+0 (preselected), 10+5, 15+10, 30+0, no
+  clock, or custom minutes and added seconds. Names are optional. Player 1 sits at this end, Player 2 at the other.
+- A series shows the score (1 for a win, a half for a draw), "New game", "Continue game N" when one is not
+  finished, who plays White next, and its games, newest first.
+- Who plays White in the first game is drawn by lot. The colours change with every game played.
+- A finished game can be reviewed move by move, and on Lichess. The review is for one reader, with the player
+  from this end at the bottom.
+
+### A game
+
+- The board takes the whole screen, seen from above, and everything is the same from both ends. Each player has
+  a side turned to face them: name, their own time large, the other time small, and their buttons.
+- Each player's pieces face them. Letters and numbers are on all four sides, those on the far side turned.
+- The screen does not rotate. Where the browser can, the game goes full screen and locks upright. Where it
+  cannot, as on an iPhone, the game turns itself back when the phone is sideways.
+- The screen stays on during a game. Nothing is read aloud.
+- Pieces move by tapping or dragging, only those of the side to move. The last move, the possible squares and a
+  king in check are marked. A pawn reaching the end offers queen, rook, bishop or knight, facing its player.
+- The clocks start with White's first move. Added seconds come after each move. Below 20 seconds tenths show.
+- **Offer draw**: the other player accepts or declines, and moving instead declines. After a refusal, the next
+  offer waits until after one's own move.
+- **Resign** asks to be confirmed.
+- **Pause** stops the clocks and offers "Resume" and "Leave game". Leaving the app or reloading pauses too. A
+  game left after its first move can be continued. One without a move is not kept.
+- A game ends by checkmate, resignation, agreement, time, stalemate, a position seen three times, fifty moves
+  each without a capture or pawn move, or too few pieces to mate. No draw needs to be claimed. Running out of
+  time is a draw when the other side cannot mate (a lone king, or one minor piece against a lone king).
+- At the end each side shows its result and the score, with "Next game", "Review on Lichess" and "Series".
+
 ## Menu and dialogs
 
 - The menu button is at the top left. The menu shows the app name and a close button, and pauses the lesson.
-- In the menu: Google sign-in (at the top), My journey, Browse openings, Instructions, Read aloud, Voice
-  speed, Screen always on and Install. Once signed in, the account and Sign out are at the bottom.
+- In the menu: Google sign-in (at the top), My journey, Mobile Chess Board, Browse openings, Instructions,
+  Read aloud, Voice speed, Screen always on and Install. Once signed in, the account and Sign out are at the bottom.
 - **Browse openings**: each opening with its first moves and both sides' ideas, and each line with buttons
   for White, Black and both, showing the level or due date. A line with missed moves names one. There is
   a search box.
 - **Instructions** ("How to think in the opening"): a short guide. It must stay true when behaviour changes.
-- **Screen always on** is off by default. It keeps the screen awake only while a board is showing.
+- **Screen always on** is off by default. It keeps the screen awake only while a board is showing. A game on
+  the Mobile Chess Board keeps it awake either way.
 - **Install**: where the device allows it, offered once in a sheet from the bottom, and kept in the menu.
   iPhone and iPad get the steps (Share, then Add to Home Screen).
 
@@ -289,6 +330,7 @@ The first of these that applies:
 - A reload goes on from the same place, with the mistakes and hints of the run. A link opened fresh goes
   to that move in Learn, and to the start in Practice.
 - Browser back returns to My journey.
+- The Mobile Chess Board's address is `?board`, then the series and the game. There, Back goes up one level.
 
 ## Sign in and sync
 
@@ -296,13 +338,16 @@ The first of these that applies:
 - Sign in with Google goes to Google's page and back, so Google names this site, and it works in the
   installed app. No client secret is used.
 - The server in `sync/` is a Cloudflare Worker with a D1 database. It stores Google's account number,
-  hashed session tokens and the lesson records. It stores no name and no email.
-- For each lesson the newer record wins. Syncing runs on start, after a change, when the page is shown
-  again and when the network returns.
+  hashed session tokens and the records of lessons, series and games. A series record holds the player
+  names typed for it. It stores no account name and no email.
+- For each record the newer one wins. Syncing runs on start, after a change, when the page is shown
+  again and when the network returns. A game in progress is sent when it ends or is left.
 - Signing out keeps the progress in the browser.
 - Nothing is said while syncing works. Only problems are reported.
-- The server takes records of up to 4 KB, under keys of up to 60 letters, digits, `.`, `~`, `-` and `_`.
-  Browsers may call it only from the live site, or from port 8766 on the local machine.
+- The server takes records of up to 4 KB, under keys of up to 60 letters, digits, `.`, `~`, `-` and `_`,
+  and up to about 800 records for a player. Lessons are sent first, 50 records at a time, and a longer record
+  stays on the device.
+- Browsers may call the server only from the live site, or from port 8766 on the local machine.
 
 ## Lesson text (`openings.js`)
 
@@ -399,9 +444,11 @@ These were removed. Do not bring them back unless asked.
 | `lessons.js` | turns notes into sentences, drawings and spoken words |
 | `rules.js` | chess rules and notation |
 | `voice.js` | reading aloud |
+| `match.js` | how a game between two people ends, its score and its clocks |
+| `board.js` | the Mobile Chess Board's screens |
 | `sw.js` | the offline copy. A new file of the app goes into its list |
 | `manifest.webmanifest`, `icons/` | installing |
-| `check.js` | checks of the rules, lines, notes, drawings and journey |
+| `check.js` | checks of the rules, lines, notes, drawings, journey and match rules |
 | `sync/` | the sync server |
 
 ## Checking and publishing

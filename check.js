@@ -1,6 +1,7 @@
 // Checks the rules engine against known move counts, every line for legal moves and missing reasons,
-// and every arrow in the lessons against the position it is drawn on. Run: node check.js
-require('./rules.js'); require('./openings.js'); require('./lessons.js'); require('./course.js');
+// every arrow in the lessons against the position it is drawn on, and the rules of a match between two
+// people. Run: node check.js
+require('./rules.js'); require('./openings.js'); require('./lessons.js'); require('./course.js'); require('./match.js');
 const R = Rules, L = Lessons, perft = (s, d) => d ? R.legal(s).reduce((n, m) => n + (d > 1 ? perft(R.make(s, m), d - 1) : 1), 0) : 1;
 for (const [f, d, want] of [
   [undefined, 4, 197281],
@@ -135,4 +136,42 @@ for (const l of roads) for (let i = l.c === 'w' ? 0 : 1; i < l.p.length; i += 2)
 }
 for (const k of [...Object.keys(Course.TURNS), ...Object.keys(Course.AIMS)]) if (!used.has(k)) say('unused variation name', k);
 if (process.argv.includes('--turns')) console.log([...turns].join('\n'));
+// A match between two people: how a game ends, the colours, the score and the clocks.
+const M = Match, is = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) say('MATCH', what, JSON.stringify(got), 'not', JSON.stringify(want)); };
+const after = text => M.outcome(M.replay(text).states), at = fen => M.outcome([R.load(fen)]), drawn = how => ({ result: M.DRAW, how });
+is('checkmate', after('f3 e5 g4 Qh4#'), { result: '0-1', how: 'mate' });
+is('a game going on', after('e4 e5'), null);
+is('a position twice', after('Nf3 Nf6 Ng1 Ng8'), null);
+is('a position three times', after('Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8'), drawn('repetition'));
+is('stalemate', at('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1'), drawn('stalemate'));
+is('fifty moves', at('7k/8/6K1/8/8/8/8/R7 b - - 100 80'), drawn('fifty'));
+is('bare kings', at('7k/8/6K1/8/8/8/8/8 b - - 0 1'), drawn('material'));
+is('one knight', at('7k/8/6K1/8/8/8/8/N7 b - - 0 1'), drawn('material'));
+is('bishops on one colour', at('7k/8/6K1/8/8/8/1b6/B7 b - - 0 1'), drawn('material'));
+is('bishops on two colours', at('7k/8/6K1/8/8/8/b7/B7 b - - 0 1'), null);
+is('a pawn is left', at('7k/8/6K1/8/8/8/P7/8 b - - 0 1'), null);
+const fallen = (fen, c) => M.flag(R.load(fen), c).result;
+is('time out', fallen('7k/8/6K1/8/8/8/P7/8 w - - 0 1', 'b'), '1-0');
+is('time out against a lone king', fallen('7k/8/6K1/8/8/8/P7/8 w - - 0 1', 'w'), M.DRAW);
+is('time out against a lone knight', fallen('7k/8/6K1/8/8/8/8/N7 w - - 0 1', 'b'), M.DRAW);
+is('colours change', [0, 1, 2, 3].map(n => M.whiteOf(1, n)), [1, 0, 1, 0]);
+is('score', M.score([{ white: 0, result: '1-0' }, { white: 1, result: '1-0' }, { white: 0, result: M.DRAW }, { white: 1, result: '' }]), [1.5, 1.5]);
+is('points', [0, 0.5, 2, 2.5].map(M.points), ['0', '½', '2', '2½']);
+is('clocks', [3600000, 600000, 60001, 20000, 19900, 1, 0, -5].map(M.clock), ['1:00:00', '10:00', '1:01', '0:20', '19.9', '0.1', '0.0', '0.0']);
+is('Lichess', M.lichess('e4 e5 Qh5+', 'b'), 'https://lichess.org/analysis/pgn/e4_e5_Qh5?color=black#3');
+// A game is kept as its moves: random games, with castling, en passant and promotions, play over the same, and
+// fit in one record of the sync server.
+let seed = 1; const rand = n => (seed = (seed * 48271) % 2147483647) % n, rare = new Set();
+for (let g = 0; g < 40; g++) {
+  let s = R.load(); const states = [s], sans = [];
+  while (!M.outcome(states) && sans.length < 300) {
+    const all = R.legal(s), odd = all.filter(m => m.castle || m.ep || m.promo), m = odd.length && rand(2) ? odd[rand(odd.length)] : all[rand(all.length)];
+    for (const k of ['castle', 'ep', 'promo']) if (m[k]) rare.add(k);
+    sans.push(R.san(s, m, all)); s = R.make(s, m); states.push(s);
+  }
+  const over = M.replay(sans.join(' '));
+  is('a game played over', [over.played.length, R.fen(over.states.at(-1))], [sans.length, R.fen(s)]);
+  if (sans.join(' ').length > 3500) say('MATCH', 'a game too long to keep', sans.length);
+}
+is('moves the random games tried', [...rare].sort(), ['castle', 'ep', 'promo']);
 console.log({ lines, turns: turns.size, lessons: placed.length, moves, reasons: notes.size, marks, named, bad });

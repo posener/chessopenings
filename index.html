@@ -233,6 +233,68 @@ dialog h2{font-size:26px}
 .road{padding:4px 8px;gap:6px}.extra{padding:2px 8px}#next{padding:12px 14px}#next h3{font-size:19px}#next p{font-size:15px}.lv{font-size:20px;padding:10px 0 6px}}
 @media(max-width:640px) and (min-height:740px){#coach{font-size:18px}.head{font-size:22px}}
 @media(max-height:480px) and (min-width:641px){#top{display:none}#trainer{--bw:min(620px,calc(100vh - 36px));padding:8px 16px}#play{padding:0}#boardwrap{min-width:0}#coach{min-height:120px}}
+/* Mobile Chess Board: its screens, and the board for two */
+#match{min-height:100%;display:flex;flex-direction:column;color:#fff}
+#mtop{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;display:flex;align-items:center;gap:10px;padding:12px max(12px,calc((100% - 680px)/2));background:var(--field)}
+#mtop>div{flex:1;line-height:1.25}#mtop h1{font-size:clamp(21px,4vw,30px);overflow-wrap:anywhere}#msub{display:block;color:#e6cfe6;font-size:15px}
+#mbody{flex:1;width:min(680px,100%);margin:0 auto;padding:16px clamp(12px,3vw,28px) calc(40px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px;background:var(--bg);color:var(--ink);border-radius:10px 10px 0 0;--act:light-dark(#3f1749,#ffc933);--on-act:light-dark(#fff,#24102b)}
+#mbody h2{font-size:22px;margin-top:8px}#mbody .note{color:var(--soft);font-size:15px}
+#mbody .btn.quiet{background:none;color:var(--ink);border-color:var(--line)}
+#mbody a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+#mbody .sq2{color:var(--ink);border-color:var(--line)}
+.card{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:8px;background:none;text-align:left}
+.card span{flex:1;overflow-wrap:anywhere}.card small{display:block;color:var(--soft);font-size:14px}.card strong,.games .num{font:700 24px "Zilla Slab",Rockwell,Georgia,serif;white-space:nowrap}
+.score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;text-align:center;font-weight:700;overflow-wrap:anywhere}
+.score b{font:700 44px/1 "Zilla Slab",Rockwell,Georgia,serif;white-space:nowrap}
+.row2{display:flex;flex-wrap:wrap;gap:10px}.row2>*{flex:1 1 140px}
+.games{list-style:none;margin:0;padding:0}.games li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:2px solid var(--line)}
+.games li>span{flex:1;line-height:1.3;overflow-wrap:anywhere}.games small{display:block;color:var(--soft);font-size:14px}.games .num{min-width:1.4em;color:var(--soft);font-size:20px}
+.games .btn{padding:6px 12px}
+#setupgame{display:grid;gap:20px}#mbody fieldset{border:0;margin:0;padding:0;display:grid;gap:10px}#mbody legend{font:700 20px "Zilla Slab",Rockwell,Georgia,serif;padding:0;margin-bottom:10px}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}.chips label{position:relative}.chips input{position:absolute;opacity:0;pointer-events:none}
+.chips span{display:block;padding:9px 4px;border:2px solid var(--line);border-radius:6px;text-align:center;font-weight:700;white-space:nowrap;cursor:pointer}
+.chips input:checked+span{background:var(--act);border-color:var(--act);color:var(--on-act)}.chips input:focus-visible+span{outline:3px solid var(--hot);outline-offset:2px}
+.field{display:grid;gap:4px;font-weight:700}#mbody .field input{min-height:44px;width:100%;padding:8px 12px;border:2px solid var(--line);border-radius:6px;background:var(--bg);font-weight:400}
+.custom{display:flex;align-items:end;gap:10px}.custom>*{flex:1}
+.player{display:flex;align-items:center;gap:8px}
+.steps{display:flex;gap:6px}#mbody .steps .sq2{flex:1;width:auto}
+.plies{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center}.plies b{color:var(--soft);font-weight:400;margin-left:4px}
+.plies button{border:0;background:none;padding:5px 7px;min-height:34px;border-radius:4px}.plies button[aria-current=true]{background:var(--hot);color:#24102b;font-weight:700}
+
+/* a board with letters and numbers on all four sides, those on the far side facing the far player */
+.table{display:grid;grid-template-columns:16px minmax(0,1fr) 16px;grid-template-rows:16px auto 16px}
+.gboard{grid-area:2/2;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1}
+.files,.ranks{display:grid;place-items:center;font:700 11px/1 system-ui,sans-serif;color:#e6cfe6}
+.files{grid-column:2;grid-template-columns:repeat(8,1fr)}.files.far{grid-row:1}.files.near{grid-row:3}
+.ranks{grid-row:2;grid-template-rows:repeat(8,1fr)}.ranks.near{grid-column:1}.ranks.far{grid-column:3}
+.table .far span{transform:rotate(180deg)}
+.pc.turned{transform:rotate(180deg)}
+.sq.check{background-image:radial-gradient(circle,#e02f25 25%,#e02f2500 78%)}
+.table.solo{align-self:center;width:min(100%,max(260px,100vh - 360px))}.solo .files,.solo .ranks{color:var(--soft)}.solo .far{visibility:hidden}
+
+#game{position:fixed;inset:0;z-index:40;background:var(--field);color:#fff;container-type:size;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#game[data-turn]{inset:auto;top:50%;left:50%;width:100vh;width:100dvh;height:100vw;height:100dvw}
+#game[data-turn=ccw]{transform:translate(-50%,-50%) rotate(-90deg)}#game[data-turn=cw]{transform:translate(-50%,-50%) rotate(90deg)}
+#game[data-turn] #seats{padding:max(4px,env(safe-area-inset-left),env(safe-area-inset-right)) 0}
+#seats{height:100%;display:flex;flex-direction:column;align-items:center;padding:max(4px,env(safe-area-inset-top),env(safe-area-inset-bottom)) 0}
+.seat{flex:1;min-height:0;width:min(100cqw,560px);display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 10px}
+#far{transform:rotate(180deg)}
+#middle{position:relative;flex:none;width:min(100cqw - 4px,100cqh - 220px)}
+.seat .line{display:flex;align-items:center;gap:10px}
+.who{flex:1;display:flex;align-items:center;gap:8px;line-height:1.2}.who>span{min-width:0}.who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px}.who small{display:block;font-size:14px;color:#e6cfe6}
+.times{display:flex;align-items:center;gap:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.their{font-size:16px;font-weight:700;color:#d5b6d6}
+.own{min-width:3.1em;padding:5px 9px;border-radius:6px;background:var(--panel);font:700 40px/1 "Zilla Slab",Rockwell,Georgia,serif;text-align:center}
+.seat.turn .own{background:var(--hot);color:#24102b}
+.own.low{color:#ff9d8f}.seat.turn .own.low{color:#a92318}
+.keys{display:flex;gap:6px}.keys>*{flex:1;display:flex;align-items:center;justify-content:center;min-height:42px;padding:3px 6px;border:2px solid #8b5c96;border-radius:6px;background:none;color:#fff;font-weight:700;font-size:15px;line-height:1.15;text-align:center;text-decoration:none;cursor:pointer}
+.keys>.first{background:var(--hot);border-color:var(--hot);color:#24102b}.keys>:disabled{opacity:.4;cursor:default}
+#game .gboard{overflow:hidden;border-radius:3px}#game .sq{touch-action:none}
+#game .dim .gboard{opacity:.45}
+#promo{position:absolute;inset:16px;display:flex;align-items:center;justify-content:center;gap:6px;background:#1b0821c7}
+#promo.far{transform:rotate(180deg)}
+#promo button{width:19%;max-width:80px;aspect-ratio:1;display:grid;place-items:center;padding:4%;border:0;border-radius:8px;background:var(--light);color:#3f1749}#promo svg{width:100%;height:100%}
+.ghost{position:fixed;z-index:50;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -275,10 +337,28 @@ dialog h2{font-size:26px}
   </div>
 </section>
 
+<section id="match" aria-label="Mobile Chess Board" hidden>
+  <div id="mtop">
+    <button class="sq2" id="mback" data-act="back" aria-label="Back" title="Back"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div><h1 id="mtitle"></h1><span id="msub"></span></div>
+    <button class="sq2" data-act="home" aria-label="My journey" title="My journey"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="19" r="2"/><path d="M8 19h7.500a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H14M14 8V2.500l5.500 2.700z"/></svg></button>
+  </div>
+  <div id="mbody"></div>
+</section>
+
+<section id="game" aria-label="Game for two players" hidden>
+  <div id="seats">
+    <div class="seat" id="far"></div>
+    <div id="middle"><div class="table" id="table"></div><div id="promo" hidden></div></div>
+    <div class="seat" id="near"></div>
+  </div>
+</section>
+
 <dialog id="side" aria-label="Menu"><div>
   <div class="dhead"><h2>Chess opening trainer</h2><button class="x" data-close aria-label="Close" title="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="acct" hidden><button id="gsignin" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Sign in with Google</span></button><div class="who"><b id="accth" hidden></b><p id="acctnote" role="status"></p></div><button id="signout" hidden>Sign out</button></div>
   <button class="row" id="tomap"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="19" r="2"/><path d="M8 19h7.500a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H14M14 8V2.500l5.500 2.700z"/></svg><span>My journey</span></button>
+  <button class="row" id="toboard"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1.500"/><path d="M12 4v16M4 12h16"/><path d="M5 5h6v6H5zM13 13h6v6h-6z" fill="currentColor" stroke="none"/></svg><span>Mobile Chess Board</span></button>
   <button class="row" id="tobrowse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H4zM20 5.500h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h6z"/></svg><span>Browse openings</span></button>
   <button class="row" id="toguide"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.1"/></svg><span>Instructions</span></button>
   <button class="row" id="voice" role="switch" aria-checked="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.200 6.200a8.500 8.500 0 0 1 0 11.600"/></svg><span>Read aloud</span><i class="sw" aria-hidden="true"></i></button>
@@ -322,6 +402,8 @@ dialog h2{font-size:26px}
 <script src="lessons.js"></script>
 <script src="course.js"></script>
 <script src="voice.js"></script>
+<script src="match.js"></script>
+<script src="board.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
