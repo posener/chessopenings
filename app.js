@@ -208,9 +208,10 @@
       client_id: GOOGLE, redirect_uri: new URL('./', location.href).href, response_type: 'id_token', scope: 'openid profile', nonce: t.nonce, state: t.state, prompt: 'select_account',
     });
   }
-  // `quiet`: kept here only for now, as during a game, and sent with the next change.
+  // `quiet`: kept here only for now, as during a game, and sent with the next change. A change is always newer
+  // than the record it replaces, even one from a device whose clock is ahead, so a deletion is not undone.
   function put(kind, id, value, quiet) {
-    prog.set(id, { ...value, last: Date.now() });
+    prog.set(id, { ...value, last: Math.max(Date.now(), (prog.get(id)?.last || 0) + 1) });
     keep();
     if (account && !quiet) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
   }
@@ -350,7 +351,7 @@
       const m = line().steps[replay].m;
       replay = replay + 1 < end ? replay + 1 : null;
       drawBoard(m);
-      if (replay !== null) replayTimer = setTimeout(more, 600);
+      if (replay !== null) replayTimer = setTimeout(more, 1200);
       else drawBeat();
     };
     replayTimer = setTimeout(more, 500);
@@ -463,21 +464,21 @@
   // The main button, and what the voice does by itself when a part is finished.
   function next() {
     clearTimeout(timer);
-    if (!live() && S.mode === 'learn') return stepForward();
+    if (!live() && S.mode === 'learn') return stepForward(isLanded());
     if (!live() || S.peek >= 0) return look(S.peek >= 0 && S.phase !== 'end' ? Infinity : whole(shown() + 1), true);
     if (S.phase === 'intro') return begin();
     if (S.phase === 'lead') return carryOn();
     if (S.phase === 'opp') { if (!step()) return finish(); S.phase = 'ask'; return show(); }
     if (S.phase === 'why' || S.phase === 'wait') return theirs();
-    if (S.phase === 'coming') return advance('opp', false, true);
-    if (S.phase === 'ask') return S.mode === 'learn' ? played() : S.pre.length ? playPre() : null;
-    if (S.phase === 'end' && S.drill) return start(S.id, 'drill', false, S.slips ? S.drill : '');
+    if (S.phase === 'coming') return advance('opp', isLanded(), true);
+    if (S.phase === 'ask') return S.mode === 'learn' ? played(isLanded()) : S.pre.length ? playPre() : null;
+    if (S.phase === 'end' && S.drill) return start(S.id, 'drill', false, S.slips || hinted().length ? S.drill : '');
     goOn();
   }
   // From an end screen to the line it suggests, in the suggested mode or the one asked for.
   // A lesson heard before starts at once: its first screen would only ask the same question again.
   function goOn(mode) {
-    const a = advice(S.at > 0), l = mode === 'learn' ? lessonFor(a.l) : a.l, m = mode || a.mode;
+    const a = advice(S.at > 0, !!mode), l = mode === 'learn' ? lessonFor(a.l) : a.l, m = mode || a.mode;
     follow({ l, mode: m, now: a.now || (S.at > 0 && m === 'learn' && !!prog.get(l.id)?.told) });
   }
   function played(quick) {
@@ -568,29 +569,35 @@
     show();
   }
 
+  // The moves that were found, but only after a hint. A run with any is a partial success, not a clean one.
+  const hinted = () => Object.keys(S.used).map(Number).filter(i => !S.missed.includes(i));
+  const PARTLY = label => `<svg class="part" viewBox="0 0 20 16" role="img" aria-label="${label}"><path class="yes" d="M1.5 8l3 3.5L10 4"/><path class="no" d="M12 7l6 6M18 7l-6 6"/></svg>`;
   function finish(moved) {
     if (S.phase === 'end') return;
     S.phase = 'end';
-    const p = prog.get(S.id), box = p?.box || 0, was = p?.seen;
+    const p = prog.get(S.id), box = p?.box || 0, was = p?.seen, clean = !S.slips && !hinted().length;
     if (S.drill) {
       // A bonus line has no review dates: only its clean runs are kept, with the lesson's record.
-      if (!S.slips) put('prog', S.id, { ...p, extra: { ...p?.extra, [S.drill]: (p?.extra?.[S.drill] || 0) + 1 } });
+      if (clean) put('prog', S.id, { ...p, extra: { ...p?.extra, [S.drill]: (p?.extra?.[S.drill] || 0) + 1 } });
     } else if (S.mode === 'learn') {
       if (!was) put('prog', S.id, { ...p, box: 0, due: dayStart(), runs: 0, miss: {}, seen: true, told: true, played: Date.now() });
       else if (!p.told) put('prog', S.id, { ...p, told: true, played: Date.now() });
     } else {
       const miss = { ...p?.miss }, fails = failsOf(p);
       let to = box, due = p?.due;
-      if (!S.slips) {
+      if (clean) {
         for (const k in miss) if (--miss[k] < 1) delete miss[k];
         if (!was || isDue(S.id)) { to = Math.min(6, box + 1); due = dayStart(DAYS[to]); }
+      } else if (!S.slips) {
+        // With hints the level stays. A line that was due comes back after the gap of that level.
+        if (!was || isDue(S.id)) due = dayStart(DAYS[Math.max(1, box)]);
       } else {
         S.missed.forEach(i => { miss[i] = (miss[i] || 0) + 1; fails[i] = [(fails[i]?.[0] || 0) + 1, Date.now()]; });
         to = Math.max(1, S.slips > 1 ? box - 2 : box - 1);
         due = dayStart(DAYS[to]);
       }
-      put('prog', S.id, { extra: p?.extra, box: to, due, runs: (p?.runs || 0) + 1, clean: cleanRuns(p) + (S.slips ? 0 : 1), miss, fails, seen: true, told: !!p?.told, bad: S.slips, log: [...runsOf(p), S.slips].slice(-20), won: !S.slips || !!p?.won, played: Date.now() });
-      if (!S.slips) creditShared();
+      put('prog', S.id, { extra: p?.extra, box: to, due, runs: (p?.runs || 0) + 1, clean: cleanRuns(p) + (clean ? 1 : 0), miss, fails, seen: true, told: !!p?.told, bad: S.slips, log: [...runsOf(p), S.slips || (clean ? 0 : -1)].slice(-20), won: clean || !!p?.won, played: Date.now() });
+      if (clean) creditShared();
       const d = Math.round((due - dayStart()) / 864e5);
       S.result = `Back ${when(d)}`;
     }
@@ -629,7 +636,7 @@
   // The moves of this run that were missed or took a hint, in the order they were played.
   function troubles(l) {
     const list = [...new Set([...S.missed, ...Object.keys(S.used).map(Number)])].sort((a, b) => a - b);
-    return list.length ? `<ul class="missed run">${list.map(i => `<li>${S.missed.includes(i) ? '<b class="no" role="img" aria-label="Missed">✗</b>' : '<b class="yes" role="img" aria-label="Found">✓</b>'}${missLink(l, i)}<span>${S.used[i] ? `used ${S.used[i]} ${S.used[i] === 1 ? 'hint' : 'hints'}` : ''}</span></li>`).join('')}</ul>` : '';
+    return list.length ? `<ul class="missed run">${list.map(i => `<li>${S.missed.includes(i) ? '<b class="no" role="img" aria-label="Missed">✗</b>' : PARTLY('Found with a hint')}${missLink(l, i)}<span>${S.used[i] ? `used ${S.used[i]} ${S.used[i] === 1 ? 'hint' : 'hints'}` : ''}</span></li>`).join('')}</ul>` : '';
   }
   // The learner's record on a line, shown before it starts.
   function record(l) {
@@ -642,7 +649,7 @@
       .sort((a, b) => (a.d === b.d ? 0 : a.d - b.d) || b.n - a.n || a.i - b.i)
       .map(({ i, n, d }) => `<li>${missLink(l, i)}<span>${n === 1 ? 'Once' : `${n} times`}</span><span>${d === Infinity ? 'Earlier' : said(d)}</span></li>`);
     const rows = [
-      ['Practiced', runs ? { html: `<span class="runlog">${runs > log.length ? '<i aria-label="Earlier runs">…</i>' : ''}${log.map(n => (n ? `<b class="no" role="img" aria-label="${n} ${n === 1 ? 'mistake' : 'mistakes'}">${n}</b>` : '<b class="yes" role="img" aria-label="No mistakes">✓</b>')).join('')}</span>` } : 'Not yet. You have heard the reasons.'],
+      ['Practiced', runs ? { html: `<span class="runlog">${runs > log.length ? '<i aria-label="Earlier runs">…</i>' : ''}${log.map(n => (n < 0 ? PARTLY('With hints') : n ? `<b class="no" role="img" aria-label="${n} ${n === 1 ? 'mistake' : 'mistakes'}">${n}</b>` : '<b class="yes" role="img" aria-label="No mistakes">✓</b>')).join('')}</span>` } : 'Not yet. You have heard the reasons.'],
       ['Last played', said(since(p.played || p.last || Date.now()))],
       runs && ['Next review', due < 1 ? 'Due now' : when(due)[0].toUpperCase() + when(due).slice(1)],
       missed.length && ['Mistakes', { html: `<ul class="missed">${missed.join('')}</ul>` }],
@@ -650,11 +657,13 @@
     return `<dl class="rec">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v.html || esc(v)}</dd>`).join('')}</dl>`;
   }
   // What to do next, and why. `done` means right after a lesson, when its result counts too.
-  function advice(done) {
+  // `after`: the line to go on to, leaving aside whether this one should be tried again first.
+  function advice(done, after) {
     const l = line();
     if (done && S.mode === 'learn') return { l, mode: 'drill' }; // after a lesson, Forward goes on to practice it
     // After a run with mistakes the screen offers both, with no words: this picks the highlighted one, which Forward follows.
-    if (done && S.slips) return S.slips > 2 || often(l) ? { l: lessonOf(l), mode: 'learn', now: true } : { l, mode: 'drill', now: true };
+    if (done && !after && !S.slips && hinted().length) return { l, mode: 'drill', now: true };
+    if (done && !after && S.slips) return S.slips > 2 || often(l) ? { l: lessonOf(l), mode: 'learn', now: true } : { l, mode: 'drill', now: true };
     const found = done ? new Set(l.steps.filter(x => owns(l, x)).map(x => x.k)) : null;
     const back = dueIds().map(id => LINES.get(id)).filter(x => !done || x.id !== l.id)
       .sort((a, b) => weak(b, found) - weak(a, found) || prog.get(a.id).box - prog.get(b.id).box || prog.get(a.id).due - prog.get(b.id).due)[0];
@@ -764,36 +773,26 @@
       if (S.msg) return { ...out, msg: S.msg, speak: [{ say: L.spoken(S.msg.say || S.msg.text), marks: S.msg.marks || [] }] };
       return out;
     }
-    const sum = { ...out };
-    if (l.drill) {
-      sum.head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} missed` : 'You found every move';
-      return {
-        ...sum, sub: `Bonus: ${l.drill.title}`, moves: troubles(l), beats: [sayOnly(`${sum.head}.`), bonusBeat(l.drill)],
-        drills: drills(LINES.get(S.id)).filter(d => d.moves !== S.drill),
-        acts: [['redrill', 'Practice again', S.slips ? 'main' : 'plain'], ['train', 'Practice the main line', S.slips ? 'plain' : 'main']],
-      };
-    }
-    const a = advice(true);
-    if (S.mode === 'drill') {
-      sum.drills = drills(l);
-      sum.head = S.slips ? `${S.slips} ${S.slips === 1 ? 'move' : 'moves'} missed` : 'You found every move';
-      sum.sub = S.result;
-      sum.moves = troubles(l);
-      sum.beats = [sayOnly(`${sum.head}.`), sayOnly(`${S.result}.`)];
-      const look = mode => (a.mode === mode ? 'main' : 'plain');
-      const learn = (x, from, word) => (both(x) ? badge(from.side) : '') + word;
-      if (S.slips) return { ...sum, acts: [['learn', learn(l, lessonOf(l), 'Learn'), look('learn')], ['train', 'Practice', look('drill')]] };
-      // After a clean run: this line again, then the line to continue to.
-      sum.again = [['learn', learn(l, lessonOf(l), 'Learn again'), 'plain'], ['train', 'Practice again', 'plain']];
-      sum.acts = a.l === l ? [] : [['on-learn', learn(a.l, lessonFor(a.l), 'Learn'), look('learn')], ['on-drill', 'Practice', look('drill')]];
-    } else return { ...sum, head: 'Your plan from here', beats: fromText(l.plan, l.steps.at(-1).after), acts: [['learn', 'Learn again', 'plain'], ['train', 'Practice', 'main']] };
-    // What to do next goes under the summary: its title, which line, and why.
-    const why = fromText(a.why), on = a.rest || a.l === l ? '' : as(a.l);
+    // The end of a practice run, clean or not, has one layout: how it went, the moves that needed help, this line
+    // again, and in a box of its own the line to continue to.
+    const missed = S.slips, helped = hinted().length, redo = missed || helped;
+    const head = missed ? `${missed} ${missed === 1 ? 'move' : 'moves'} missed` : helped ? `${helped} ${helped === 1 ? 'move' : 'moves'} with a hint` : 'Perfect';
+    if (S.mode !== 'drill') return { ...out, head: 'Your plan from here', beats: fromText(l.plan, l.steps.at(-1).after), acts: [['learn', 'Learn again', 'plain'], ['train', 'Practice', 'main']] };
+    // With help needed, the highlighted button is in this line's row, else in the box.
+    const a = advice(true), on = advice(true, true), look = mine => (mine ? 'main' : 'plain');
+    const learn = (x, from) => (both(x) ? badge(from.side) : '') + 'Learn';
+    const again = l.drill
+      ? [['redrill', 'Practice', look(redo)], ['train', 'Main line', 'plain']]
+      : [['learn', learn(l, lessonOf(l)), look(redo && a.mode === 'learn')], ['train', 'Practice', look(redo && a.mode !== 'learn')],
+        ...LINKS.filter(c => c !== l.side && version(l, c)).map(c => ['to-' + c, badge(c), 'icon', c === 'wb' ? 'Practice both sides' : `Play it as ${colour(c)}`])];
+    const title = on.rest ? on.title : `Continue to: ${label(on.l)}`, side = on.rest ? '' : as(on.l);
+    const box = on.l.id === l.id ? '' : `<div class="up"><p class="head">${esc(title)}${side ? `<small>${esc(side)}</small>` : ''}</p><div class="acts">${buttons([
+      ['on-learn', learn(on.l, lessonFor(on.l)), look(!redo && on.mode === 'learn')], ['on-drill', 'Practice', look(!redo && on.mode !== 'learn')]])}</div></div>`;
+    const result = l.drill ? '' : S.result;
     return {
-      ...sum,
-      tail: `<div class="up"><p class="head">${esc(a.title)}${on ? `<small>${esc(on)}</small>` : ''}</p><p>${esc(why.map(b => L.plain(b.parts)).join(' '))}</p></div>`,
-      beats: [...sum.beats, sayOnly(`${a.title}.`), ...why.map(b => ({ ...b, silent: true }))],
-      acts: sum.acts || [['next', a.go]],
+      ...out, head, sub: l.drill ? `Bonus: ${l.drill.title}` : result, moves: troubles(l), again,
+      drills: l.drill ? drills(LINES.get(S.id)).filter(d => d.moves !== S.drill) : drills(l), tail: box,
+      beats: [sayOnly(`${head}.`), ...(result ? [sayOnly(`${result}.`)] : []), ...(l.drill ? [bonusBeat(l.drill)] : []), ...(box ? [sayOnly(`${title}.`)] : [])],
     };
   }
 
@@ -819,6 +818,7 @@
     prefs.auto = !prefs.auto;
     local('prefs', prefs);
     drawAuto();
+    if (!prefs.auto && isLanded() && S.phase === 'ask') { landed = ''; drawBoard(); drawBeat(); }
     if (past()) { S.roll = prefs.auto; prefs.auto ? beat < 0 && onward(300) : clearTimeout(timer); }
     else if (S.phase === 'wait') { if (step()) { clearTimeout(timer); reply(300); } }
     else if (S.mode === 'learn') prefs.auto ? beat < 0 && onward(300) : clearTimeout(timer);
@@ -840,7 +840,7 @@
       timer = setTimeout(function go() {
         if (!still()) return;
         if (drag || S.sel >= 0 || document.querySelector('dialog[open]')) return void (timer = setTimeout(go, 400));
-        played();
+        played(isLanded());
       }, wait);
     }, ms);
   }
@@ -854,8 +854,8 @@
     timer = setTimeout(function go() {
       if (!coming() || at !== `${S.id} ${shown()} ${live()}`) return;
       if (drag || document.querySelector('dialog[open]')) return void (timer = setTimeout(go, 400));
-      if (live()) advance('opp', false, true);
-      else stepForward();
+      if (live()) advance('opp', isLanded(), true);
+      else stepForward(isLanded());
     }, ms);
   }
   function narrate(asked, all, made) {
@@ -866,7 +866,9 @@
       beat = -1;
       if ((!Voice.on && !asked) || !Voice.ready || (!Voice.touched && !asked)) { Voice.stop(); drawBeat(); return theirsNext ? bring(900) : point(0, 1500); }
       const then = () => { beat = -1; drawBeat(); theirsNext ? bring(350) : point(0); };
-      Voice.say(beats.slice(0, named + 1).map(b => b.say), { line: i => { beat = i; drawBeat(); }, done: then, fail: then });
+      const at = screenNow(), moves = theirsNext || prefs.auto;
+      const spoken = i => { beat = i; drawBeat(); if (i === named && moves) setTimeout(() => { if (at === screenNow() && !tryLine && (coming() || selfTurn())) land(); }, 150); };
+      Voice.say(beats.slice(0, named + 1).map(b => b.say), { line: spoken, done: then, fail: then });
       return drawBeat();
     }
     const from = t.speak || all ? 0 : made ? named + 1 : t.from || 0, list = (t.speak || beats).slice(from).filter(b => !b.bonus);
@@ -892,11 +894,23 @@
   const place = i => { const [c, r] = [i % 8, i >> 3]; return flipped() ? [7 - c, 7 - r] : [c, r]; };
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-  function drawBoard(moved) {
+  // In a lesson a piece moves while the title naming its move is read, before the card goes on to the next step.
+  // `landed` is the screen whose move is already on the board.
+  let landed = '';
+  const screenNow = () => `${S.id} ${shown()} ${live()} ${S.phase}`;
+  const isLanded = () => landed === screenNow();
+  function land() {
+    if (isLanded()) return;
+    landed = screenNow();
+    drawBoard(line().steps[shown()].m, 600);
+    drawBeat();
+  }
+  function drawBoard(moved, time = 320) {
     // While a named move is shown, the board is its position, and no piece can be picked up.
     const tried = tryLine && L.along(tryLine.base, tryLine.moves.slice(0, tryLine.k)), first = pictured();
-    const n = replay ?? (first || shown()), s = tried ? tried.at(-1) : stateAt(n), last = tried ? tryLine.moves[tryLine.k - 1]?.m : n ? line().steps[n - 1].m : null, x = !tried && live() ? step() : null;
-    const myTurn = !tried && !first && replay === null && (ownFirst() || (live() && S.peek < 0 && mine() && S.phase !== 'why')), focus = document.activeElement?.dataset?.i;
+    const ahead = !tried && isLanded() ? 1 : 0;
+    const n = replay ?? (first || shown() + ahead), s = tried ? tried.at(-1) : stateAt(n), last = tried ? tryLine.moves[tryLine.k - 1]?.m : n ? line().steps[n - 1].m : null, x = !tried && live() ? step() : null;
+    const myTurn = !tried && !ahead && !first && replay === null && (ownFirst() || (live() && S.peek < 0 && mine() && S.phase !== 'why')), focus = document.activeElement?.dataset?.i;
     const to = !tried && !first && (ownFirst() || (live() && S.peek < 0)) ? goes(S.sel) : [], own = tried ? '' : early() ? line().side : myTurn && !S.pre.length ? s.turn : '';
     const board = !tried && live() && S.peek < 0 ? premoved(s).board : s.board, blue = new Set(S.pre.flatMap(p => [p.from, p.to]));
     let html = '';
@@ -914,7 +928,7 @@
       const [fx, fy] = place(moved.from), [tx, ty] = place(moved.to), sq = $('board').querySelector(`[data-i="${moved.to}"]`), el = sq.querySelector('.pc'), w = sq.offsetWidth;
       // Above the arrows only while it slides in, so the arrows stay visible afterwards.
       sq.style.zIndex = 4;
-      const run = el?.animate([{ transform: `translate(${(fx - tx) * w}px,${(fy - ty) * w}px)` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      const run = el?.animate([{ transform: `translate(${(fx - tx) * w}px,${(fy - ty) * w}px)` }, { transform: 'none' }], { duration: time, easing: 'ease-in-out' });
       if (run) run.onfinish = run.oncancel = () => { sq.style.zIndex = ''; };
       else sq.style.zIndex = '';
     }
@@ -979,8 +993,8 @@
     const t = S.msg && live() && S.phase === 'ask' && (S.msg.marks || S.mode !== 'drill') ? S.msg.marks || [] : null;
     const moving = replay !== null && pictured(); // the first page's drawings wait for the pieces to get there
     const list = only || t || (dimmed || moving ? [] : beat >= 0 ? beats[beat]?.marks || [] : Voice.busy ? [] : beats.flatMap(b => b.marks)), seen = new Set();
-    if (ownFirst() && !only) { const x = line().steps[S.view]; $('marks').innerHTML = playArrow(x.m); $('coach').classList.remove('saying'); return; }
-    const x = live() && S.phase === 'ask' && mine() ? step() : null, arrow = x && (S.mode === 'learn' ? S.msg || pointed === spot() : S.show > 1) && !only;
+    if (ownFirst() && !only && !isLanded()) { const x = line().steps[S.view]; $('marks').innerHTML = playArrow(x.m); $('coach').classList.remove('saying'); return; }
+    const x = live() && S.phase === 'ask' && mine() && !isLanded() ? step() : null, arrow = x && (S.mode === 'learn' ? S.msg || pointed === spot() : S.show > 1) && !only;
     // Squares at the bottom, then arrows from longest to shortest, so a short arrow is never hidden under a long one.
     const order = { spot: 0, weak: 0, other: 1, move: 1, guard: 2, attack: 3, xray: 3 };
     const square = m => m.kind === 'spot' || m.kind === 'weak', length = m => m.path.slice(1).reduce((n, b, k) => n + Math.hypot(b % 8 - m.path[k] % 8, (b >> 3) - (m.path[k] >> 3)), 0);
@@ -1040,7 +1054,7 @@
     const { base, line: moves } = zoom.beats[b].parts[p];
     // With movement turned off, straight to the move asked for; otherwise the line is played from its start.
     seek(zoom, b, p, base, moves, calm.matches ? moves.length : moves.findIndex(x => x) + 1);
-    const on = tryLine, more = () => { if (tryLine === on && on.k < moves.length) tryTimer = setTimeout(() => { on.k++; if (!moves[on.k - 1]) on.k++; drawTry(true); more(); }, 700); };
+    const on = tryLine, more = () => { if (tryLine === on && on.k < moves.length) tryTimer = setTimeout(() => { on.k++; if (!moves[on.k - 1]) on.k++; drawTry(true); more(); }, 1500); };
     on.ran = true;
     drawTryHead();
     more();
@@ -1158,7 +1172,7 @@
     const words = said(false), roads = said(true), silent = both(line()) && !beats.length && !t.speak; // both sides: only hints and corrections are read
     const offers = beats.map((b, k) => (b.bonus ? `<p class="extra" data-more="${k}"><span>${b.bonus.moves === S.drill ? '<b>Watch this line</b>' : `<b>Bonus:</b> ${inked(b, k)}`}</span><button class="play" aria-label="Show this line" title="Show this line">${PLAY}</button></p>` : '')).join('');
     const practice = t.drills?.length ? `<div class="drills"><b>Practice a bonus line:</b>${t.drills.map(d => `<button data-drill="${esc(d.moves)}">${PLAY}<span>${esc(d.title)}</span>${practiced(d) ? '<i role="img" aria-label="practiced without a mistake">✓</i>' : ''}</button>`).join('')}</div>` : '';
-    $('coach').innerHTML = `<p class="head">${Voice.ready && !silent ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.moves || ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${offers}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<div class="acts again">${buttons(t.again)}</div>` : ''}${practice}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
+    $('coach').innerHTML = `<p class="head">${Voice.ready && !silent ? SAY : ''}${esc(t.head)}${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</p>${t.was ? `<p class="was">${esc(t.was)}</p>` : ''}${t.moves || ''}${words ? `<p>${words}</p>` : ''}${roads ? `<p class="road">${FORK}<span>${roads}</span></p>` : ''}${offers}${t.msg ? `<p class="bad">${esc(t.msg.text)}</p>` : ''}${t.again ? `<p class="retry">Retry?</p><div class="acts again">${buttons(t.again)}</div>` : ''}${practice}${t.tail}${acts.length ? `<div class="acts" id="acts">${buttons(acts)}</div>` : ''}`;
     $('coach').classList.toggle('dim', !!t.dim);
     dimmed = !!t.dim;
     $('coach').scrollTop = 0;
@@ -1178,6 +1192,7 @@
     $('main').disabled = !tryLine && live() && S.phase === 'ask' && S.mode === 'drill';
   }
   function draw(moved) {
+    landed = '';
     const l = line(), n = shown();
     stopFirst();
     tryLine = null;

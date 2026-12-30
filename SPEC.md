@@ -89,13 +89,16 @@ Words used here:
 
 1. **Title.** "Your move: pawn to e4" or "White: pawn to e4" is shown and read. The explanation is
    already on the card, greyed out, and nothing of it is drawn yet.
-2. **Move, then explanation.** The piece moves. Then the explanation lights up, is read and is drawn.
+2. **Explanation.** It lights up, is read and is drawn.
+
+A piece that moves by itself does so while its title is read. With the voice off, it moves after the title has
+shown for a moment.
 
 Both sides work the same way, except for who moves the piece:
 
-- The other side's piece always moves by itself, after its title.
+- The other side's piece always moves by itself, as its title is read.
 - For the player's move, an arrow shows it. The player makes it, or presses Forward. With auto play on,
-  it is made for them.
+  it is made for them, as the title is read.
 
 After the explanation, Forward goes to the next move. With auto play on, this happens by itself once the
 explanation was read, or after the time reading takes when the voice is off.
@@ -103,7 +106,8 @@ explanation was read, or after the time reading takes when the voice is off.
 ### What a comment says
 
 1. Why the move was played.
-2. On a new line, what the position is like after it.
+2. On a new line, what the position is like after it, where there is something to say that the board does
+   not already show.
 
 Then, in a box of its own, where it applies:
 
@@ -170,13 +174,17 @@ side has moved. The button shows how many were used. After the last one it reads
 
 ### Summary
 
-One screen, with no second screen after it:
+One screen, with no second screen after it, and the same layout for every result:
 
-- "You found every move", or "N moves missed", with the next review date.
-- The moves that were missed (✗) or needed a hint (✓), with "used N hints". Tapping one shows its
+- The title: "Perfect", "N moves with a hint" or "N moves missed", with the next review date.
+- The moves that were missed (✗) or found with a hint (✓✗), with "used N hints". Tapping one shows its
   position and an arrow.
-- With misses: "Learn" and "Practice". The recommended one is highlighted.
-- Without: "Learn again" and "Practice again", then what to do next with its own "Learn" and "Practice".
+- "Retry?" with "Learn", "Practice" and the icons that play the line from the other side or for both sides.
+- The lesson's bonus lines, where it has any.
+- An orange box, "Continue to: X", with its own "Learn" and "Practice". It is left out when there is no
+  other line to go to.
+- After a miss the recommended button of "Retry?" is highlighted, after a hint its "Practice", and after a
+  perfect run the one in the orange box. Forward does the same.
 - After practice of both sides, Learn opens the side that missed more.
 
 ### Bonus lines
@@ -188,18 +196,23 @@ One screen, with no second screen after it:
   that punishes a mistake is practiced by the side that punishes, and a threat is practiced after the other
   side misses it with a quiet move.
 - The lesson's usual move, played where the bonus line leaves it, is not a miss.
-- It ends with its own summary: "Practice again", "Practice the main line" and the other bonus lines.
-- A run without mistakes marks the line with ✓. It has no review dates and does not count toward a level.
+- It ends with the same summary. "Retry?" has "Practice" and "Main line", and the other bonus lines are listed.
+- A run without mistakes or hints marks the line with ✓. It has no review dates and does not count toward a level.
 
 ## Progress and review
 
 ### What is kept
 
 - One record for each lesson, under the lesson's key, in the browser's local storage.
+- A run is clean with no miss and no hint. A run with hints and no miss is partly a success: it shows as
+  ✓✗ in the record, keeps the level, and does not count as mastered. A line that was due comes back after
+  the gap of its level.
 - A record has a review level from 0 to 6, a due date, the last 20 runs, the moves that were missed and the
   clean runs of each bonus line.
 - Each series and each game on the Mobile Chess Board is a record too, under `match.<series>` and
   `match.<series>.<game>`. A game keeps its moves, result and clocks, and is saved after every move.
+- A deleted series or game leaves only a mark that it was deleted, `{deleted: true}`, so that syncing deletes
+  it on the player's other devices too.
 - Keys never change, and new code must still read old records.
 
 ### Review dates
@@ -214,7 +227,7 @@ One screen, with no second screen after it:
 
 The first of these that applies:
 
-1. Right after a lesson: practice it.
+1. Right after a lesson: practice it. Right after a run with hints and no miss: practice it again.
 2. Right after a run with misses: the same line. As a lesson if more than two moves were missed or one
    keeps being missed, else as practice.
 3. A due lesson. Weak ones first (more than two misses last time, or a move missed again and again), then
@@ -259,7 +272,7 @@ The first of these that applies:
   again. A second tap brings them back at once.
 - A move that follows from other named moves, such as 7.Qxd5 after 6.dxc3, has a ▶ after it, one for each
   series. ▶ plays the series on the board, and the card keeps only that line: the sentences about it. Back
-  and Forward step through it, and a tap on one of its moves goes there. ✕, a tap on the board or a second
+  and Forward step through it, and a tap on one of its moves goes there. There is a pause between the moves. ✕, a tap on the board or a second
   tap on ▶ brings the whole comment back.
 - A bonus line is closed until tapped. Then the card shows all of it and nothing else, it is read aloud, and
   the board plays its first series. What its words say about the position after a move, such as a queen
@@ -279,9 +292,13 @@ opened from the menu.
   clock, or custom minutes and added seconds. Names are optional. Player 1 sits at this end, Player 2 at the other.
 - A series shows the score (1 for a win, a half for a draw), "New game", "Continue game N" when one is not
   finished, who plays White next, and its games, newest first.
-- Who plays White in the first game is drawn by lot. The colours change with every game played.
+- Who plays White in the first game is drawn by lot. After that White goes to whoever had Black in the latest
+  game played, so the colours change with every game. A game without a move does not count.
 - A finished game can be reviewed move by move, and on Lichess. The review is for one reader, with the player
   from this end at the bottom.
+- Each game has a delete button, and the series has "Delete series", which removes its games too. Both ask
+  first, with "Cancel" or a tap beside the question as the way out. There is no undo. The score and the game
+  numbers follow the games that are left.
 
 ### A game
 
@@ -297,8 +314,9 @@ opened from the menu.
 - **Offer draw**: the other player accepts or declines, and moving instead declines. After a refusal, the next
   offer waits until after one's own move.
 - **Resign** asks to be confirmed.
-- **Pause** stops the clocks and offers "Resume" and "Leave game". Leaving the app or reloading pauses too. A
-  game left after its first move can be continued. One without a move is not kept.
+- **Pause** stops the clocks and offers "Resume" and "Save and exit". A paused game is always kept, even
+  before the first move, and is continued from its series. Leaving the app or reloading pauses a game that
+  has moves. A game left without a pause and without a move is not kept.
 - A game ends by checkmate, resignation, agreement, time, stalemate, a position seen three times, fifty moves
   each without a capture or pawn move, or too few pieces to mate. No draw needs to be claimed. Running out of
   time is a draw when the other side cannot mate (a lone king, or one minor piece against a lone king).
@@ -340,7 +358,8 @@ opened from the menu.
 - The server in `sync/` is a Cloudflare Worker with a D1 database. It stores Google's account number,
   hashed session tokens and the records of lessons, series and games. A series record holds the player
   names typed for it. It stores no account name and no email.
-- For each record the newer one wins. Syncing runs on start, after a change, when the page is shown
+- For each record the newer one wins. A change is always newer than the record it replaces, even one from a
+  device whose clock is ahead. Syncing runs on start, after a change, when the page is shown
   again and when the network returns. A game in progress is sent when it ends or is left.
 - Signing out keeps the progress in the browser.
 - Nothing is said while syncing works. Only problems are reported.
@@ -357,10 +376,13 @@ Each move has a note: `{problem | why | after | also}`.
 |---|---|---|---|
 | problem | What the position asks for | Practice, hint 2 | the position before |
 | why | Why the move was played | Learn, hint 1 | the position after |
-| after | What the position is like now | Learn, hint 1 | the position after |
+| after (optional) | What the position is like now | Learn, hint 1 | the position after |
 | also (optional) | What else is often played instead, and the answer | Learn, other side's moves | the position before |
 
-- Every note has a problem, a why and an after. It is written once for each position and move.
+- Every note has a problem and a why. It is written once for each position and move.
+- **Say nothing obvious.** A sentence earns its place by telling what the board and the words before it do
+  not already show. No filler, such as that a piece had to come out anyway. Leave the after out when
+  there is nothing to add.
 - A line's `idea` is its first page: two or three sentences for each side, and `at`, the move of the line after
   which they are shown, such as `3.Bb5`. Their drawings are checked on that position, and the rules below
   for wording and drawings apply to them.
@@ -383,6 +405,10 @@ Each move has a note: `{problem | why | after | also}`.
 - Every square, piece or move the text points at is marked, so it can be seen on the board.
 - Attacks, protection and control are arrows from the piece, also to empty squares. A box only marks a
   square itself.
+- **Every claim is drawn.** A sentence that says something protects, covers, attacks, threatens or pins
+  has the arrow for it. `node check.js` flags one that has none, and a square that is named but not marked.
+  Where what is claimed is that nothing does, a marked square is enough. The check goes by a list of words,
+  so a claim worded another way still needs reading for.
 - Named moves are numbered as in the game, such as `8...Nxd4`. A pawn move that follows another move
   needs its own number.
 - The text is read aloud, so it must make sense when heard.
@@ -400,6 +426,8 @@ Each move has a note: `{problem | why | after | also}`.
 | `c8~f5` | the same, with something in the way for now |
 | `@d4` | an important square |
 | `!f7` | a weak or loose square |
+
+An arrow may start where a move in its sentence ends, to show what the piece will do from there.
 
 ## Lines and the journey (`openings.js`, `course.js`)
 

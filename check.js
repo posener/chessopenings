@@ -14,6 +14,37 @@ for (const [f, d, want] of [
 let bad = 0, moves = 0, marks = 0; const notes = new Map(), all = [], keys = new Set();
 const say = (...t) => { bad++; console.log(...t); };
 let named = 0;
+// Whatever a sentence says one piece does to another is drawn with it. These words make such a claim, and these are
+// the kinds of arrow that show it.
+const CLAIMS = [
+  [/\b(protect(s|ed|ing|ion|or|ors)?|defend(s|ed|ing|er|ers)?|guard(s|ed|ing)?|cover(s|ed|ing)?|control(s|led|ling)?|support(s|ed|ing)?|watch(es|ed|ing)?|back(s|ed|ing)? (it |them )?up|keeps? an eye|takes? back|taking back|taken back|recaptures?|hold(s|ing)?|held)\b/i, ['guard', 'move']],
+  [/\b(attack(s|ed|ing|er|ers)?|hit(s|ting)?|threat(s|en|ens|ened|ening)?|aim(s|ed|ing)?|point(s|ed|ing)?( \w+){0,3} at|look(s|ed|ing)?( \w+)? (at|down|along|toward)|eye(s|d|ing)?|pressure|press(es|ed|ing)?|targets?|bears? (down )?on|chas(e|es|ed|ing)|kick(s|ed)?|fork(s|ed|ing)?|strik(e|es|ing)|struck|hunt(s|ed|ing)?)\b/i, ['attack', 'xray', 'move']],
+  [/\b(pin(s|ned|ning)?|skewer(s|ed)?)\b/i, ['xray', 'move']],
+];
+// What is not there has no arrow, so a marked square is enough.
+const ABSENT = /\b(no|not|nothing|never|neither|cannot|without|unprotected|loses?)\b/i;
+const undrawn = parts => {
+  const words = parts.filter(p => !p.line).map(p => p.text).join(''), all = parts.flatMap(p => p.marks || []), out = [];
+  // A numbered move ("3...h6", "5.d4") is notation, not a square the text points at.
+  for (const sq of words.replace(/\d+\.(\.\.)?\S+/g, '').match(/\b[a-h][1-8]\b(?!-)/g) || []) if (!all.some(m => m.path.includes(R.index(sq)))) out.push(`${sq} is not marked`);
+  if (/\?\s*$/.test(L.plain(parts))) return out; // a question claims nothing
+  for (const [claim, kinds] of CLAIMS) {
+    const found = claim.exec(words);
+    if (found && !all.some(m => kinds.includes(m.kind)) && !(ABSENT.test(words) && all.length)) out.push(`"${found[0]}" has no arrow`);
+  }
+  return out;
+};
+// An arrow may also start where a move in its sentence ends, to show what the piece will do from there:
+// "8.d4 <attacks the bishop:d4!c5>", or "<the knight comes to f6 and hits e4:g8-f6,f6!e4>".
+const ahead = (m, parts, s) => parts.some(p => (p.line
+  ? p.marks[0].path[1] === m.path[0] && !L.wrong(m, L.along(p.base, p.line).at(-1).board)
+  : (p.marks || []).some(k => {
+    if (k.kind !== 'move' || k.path.at(-1) !== m.path[0]) return false;
+    const board = s.board.slice();
+    board[k.path.at(-1)] = board[k.path[0]];
+    board[k.path[0]] = null;
+    return !L.wrong(m, board);
+  })));
 const test = (id, where, text, s, deeper) => {
   for (const raw of text.match(/<[^>]*>/g) || []) if (!/^<[^<>:]+:[^<>]+>$/.test(raw)) say('MARKUP', id, where, raw);
   const read = L.read(text), errs = [], got = L.lines(read, s, errs);
@@ -23,11 +54,12 @@ const test = (id, where, text, s, deeper) => {
   const bare = /\d\.(\.\.)?(O-O(-O)?|[KQRBN]?[a-h]?x?[a-h][1-8])[+#]? [a-h][1-8]\b(?!-)/.exec(read.map(L.plain).join(' '));
   if (bare) say('LINE', id, where, 'number the pawn move:', bare[0]);
   // In a bonus line, words after a named move are drawn on the position that move leads to.
-  for (const x of deeper ? L.later(got, s) : read) for (const p of x) for (const m of (!p.line && p.marks) || []) {
+  for (const [i, x] of (deeper ? L.later(got, s) : read).entries()) for (const p of x) for (const m of (!p.line && p.marks) || []) {
     marks++;
     const w = L.wrong(m, p.then ? L.along(s, p.then).at(-1).board : s.board);
-    if (w) say('MARK', id, where, m.text, w);
+    if (w && !ahead(m, got[i], p.then ? L.along(s, p.then).at(-1) : s)) say('MARK', id, where, m.text, w);
   }
+  for (const parts of got) for (const why of undrawn(parts)) say('DRAW', id, where, why, '|', L.plain(parts));
   named += got.flat().filter(p => p.line).length;
   if (process.argv.includes('--lines')) for (const p of got.flat()) if (p.line) console.log(id, where, '|', p.text, '=', p.line.map(x => (x ? x.san : '-')).join(' '));
   return got;
@@ -64,7 +96,8 @@ for (const o of OPENINGS) for (const l of o.lines) {
       notes.set(prev.k, id);
       const n = L.split(t.slice(1, -1));
       if (!n.ask) say('no problem text', id, prev.san);
-      if (!n.after) say('nothing on the position after', id, prev.san);
+      // The position after may be left out, where there is nothing to say that the board does not show.
+      if (!n.why) say('no reason given', id, prev.san);
       const asked = test(id, prev.san + ' before', n.ask || '', prev.s);
       test(id, prev.san + ' why', n.why, s);
       test(id, prev.san + ' after', n.after || '', s);
@@ -154,7 +187,8 @@ const fallen = (fen, c) => M.flag(R.load(fen), c).result;
 is('time out', fallen('7k/8/6K1/8/8/8/P7/8 w - - 0 1', 'b'), '1-0');
 is('time out against a lone king', fallen('7k/8/6K1/8/8/8/P7/8 w - - 0 1', 'w'), M.DRAW);
 is('time out against a lone knight', fallen('7k/8/6K1/8/8/8/8/N7 w - - 0 1', 'b'), M.DRAW);
-is('colours change', [0, 1, 2, 3].map(n => M.whiteOf(1, n)), [1, 0, 1, 0]);
+is('colours change', [[], [{ white: 1 }], [{ white: 1 }, { white: 0 }]].map(p => M.nextWhite(1, p)), [1, 0, 1]);
+is('colours after a game was deleted', M.nextWhite(0, [{ white: 0 }, { white: 0 }]), 1);
 is('score', M.score([{ white: 0, result: '1-0' }, { white: 1, result: '1-0' }, { white: 0, result: M.DRAW }, { white: 1, result: '' }]), [1.5, 1.5]);
 is('points', [0, 0.5, 2, 2.5].map(M.points), ['0', '½', '2', '2½']);
 is('clocks', [3600000, 600000, 60001, 20000, 19900, 1, 0, -5].map(M.clock), ['1:00:00', '10:00', '1:01', '0:20', '19.9', '0.1', '0.0', '0.0']);

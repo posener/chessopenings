@@ -12,10 +12,13 @@ globalThis.Board = (() => {
   // ---------- what is saved ----------
   // A series: {made, names, time, first}. A game: {made, white, moves, result, how, offer, clock}. Player 0 sits
   // at the bottom of the screen; `white` and `offer` are players, and `clock` is White's and Black's time left.
-  const series = id => api.records.get(`match.${id}`);
-  const games = id => [...api.records].filter(([k]) => k.startsWith(`match.${id}.`)).map(([k, g]) => ({ ...g, id: k.slice(`match.${id}.`.length) })).sort((a, b) => a.made - b.made);
-  const allSeries = () => [...api.records.keys()].filter(k => /^match\.[a-z0-9]+$/.test(k)).map(k => k.slice(6));
+  // A deleted record stays as {deleted: true}, so that syncing deletes it on the player's other devices too.
+  const read = key => { const v = api.records.get(key); return v?.deleted ? undefined : v; };
+  const series = id => read(`match.${id}`);
+  const games = id => [...api.records].filter(([k, g]) => k.startsWith(`match.${id}.`) && !g.deleted).map(([k, g]) => ({ ...g, id: k.slice(`match.${id}.`.length) })).sort((a, b) => a.made - b.made);
+  const allSeries = () => [...api.records].filter(([k, v]) => /^match\.[a-z0-9]+$/.test(k) && !v.deleted).map(([k]) => k.slice(6));
   const newId = () => Math.random().toString(36).slice(2, 8);
+  const playedIn = id => games(id).filter(g => g.moves || g.result);
 
   // ---------- moving between screens ----------
   // Each screen is an entry in the browser's history, so Back goes up one level. `depth` counts the entries
@@ -28,8 +31,14 @@ globalThis.Board = (() => {
     show(next);
   }
   function show(v) {
-    // A series that is not there, such as one not synced to this device yet, leads to the list.
-    if (v.series && !series(v.series)) v = { view: 'list', depth: v.depth };
+    // A series that is not there, deleted or not yet synced to this device, leads to the list, and a deleted
+    // game to its series.
+    const gone = v.series && !series(v.series) ? { view: 'list' } : v.game && api.records.get(`match.${v.series}.${v.game}`)?.deleted ? { view: 'series', series: v.series } : null;
+    if (gone) {
+      v = { ...gone, depth: v.depth };
+      history.replaceState({ board: v }, '', address(v));
+    }
+    if (view && address(view) !== address(v)) $('sure').close();
     if (game && (v.view !== 'game' || v.game !== game.id)) putAway();
     const arrived = view?.view !== v.view;
     view = v;
@@ -48,6 +57,7 @@ globalThis.Board = (() => {
   }
   function close() {
     if (!view) return;
+    $('sure').close();
     putAway();
     unlockScreen();
     view = null;
@@ -64,12 +74,12 @@ globalThis.Board = (() => {
     if (id === 'new') visit({ view: 'new' });
     else if (series(id)) {
       visit({ view: 'series', series: id });
-      if (gid) visit({ view: api.records.get(`match.${id}.${gid}`)?.result ? 'review' : 'game', series: id, game: gid });
+      if (gid && !api.records.get(`match.${id}.${gid}`)?.deleted) visit({ view: read(`match.${id}.${gid}`)?.result ? 'review' : 'game', series: id, game: gid });
     }
     return true;
   }
   // New records arrived from another device.
-  function changed() { if (view && view.view !== 'game' && view.view !== 'new') draw(); }
+  function changed() { if (view && view.view !== 'game' && view.view !== 'new') show(view); }
 
   // ---------- the screens around a game ----------
   const DRAWS = { agreed: 'Draw by agreement', stalemate: 'Draw by stalemate', repetition: 'Draw by repetition', fifty: 'Draw by the fifty-move rule', material: 'Draw: too few pieces to mate', time: 'Draw: time ran out, but no mate was possible' };
@@ -81,6 +91,7 @@ globalThis.Board = (() => {
   const tally = list => M.score(list).map(M.points).join(' – ');
   const colourIn = (g, p) => (p === g.white ? 'w' : 'b'); // the colour player p had in game g
   const knight = () => document.querySelector('#lichess svg').outerHTML; // Lichess's icon, as on a lesson's bar
+  const bin = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 
   function draw() {
     const v = view, s = v.series && series(v.series);
@@ -127,19 +138,20 @@ globalThis.Board = (() => {
   }
 
   function seriesScreen(s) {
-    const list = games(view.series), going = [...list].reverse().find(g => !g.result), white = M.whiteOf(s.first, list.length);
-    const row = (g, i) => `<li><b class="num">${i + 1}</b><span><b>${g.result ? esc(verdict(s, g)) : 'Not finished'}</b><small>White: ${esc(s.names[g.white])}, ${M.count(movesIn(g), 'move')}, ${day(g.made)}</small></span>${g.result
+    const list = games(view.series), going = [...list].reverse().find(g => !g.result), done = playedIn(view.series), white = M.nextWhite(s.first, done);
+    const row = (g, i) => `<li><b class="num">${i + 1}</b><span><b>${g.result ? esc(verdict(s, g)) : g.moves ? 'Not finished' : 'Not started'}</b><small>White: ${esc(s.names[g.moves || g.result ? g.white : white])}, ${M.count(movesIn(g), 'move')}, ${day(g.made)}</small></span><div class="acts">${g.result
       ? `<button class="btn quiet" data-review="${g.id}">Review</button><a class="sq2" href="${M.lichess(g.moves, colourIn(g, 0))}" target="_blank" rel="noopener" aria-label="Review game ${i + 1} on Lichess" title="Review on Lichess">${knight()}</a>`
-      : `<button class="btn quiet" data-game="${g.id}">Continue</button>`}</li>`;
+      : `<button class="btn quiet" data-game="${g.id}">Continue</button>`}<button class="sq2" data-del="${g.id}" aria-label="Delete game ${i + 1}" title="Delete game">${bin}</button></div></li>`;
     return `<div class="score"><span>${esc(s.names[0])}</span><b>${tally(list)}</b><span>${esc(s.names[1])}</span></div>
       <div class="row2">${going ? `<button class="btn" data-game="${going.id}">Continue game ${list.indexOf(going) + 1}</button>` : ''}<button class="btn${going ? ' quiet' : ''}" data-act="play">New game</button></div>
-      <p class="note">${list.length ? 'Next game' : 'First game'}: ${esc(s.names[white])} plays White.</p>
-      ${list.length ? `<h2>Games</h2><ol class="games">${list.map(row).reverse().join('')}</ol>` : ''}`;
+      <p class="note">${done.length ? 'Next game' : 'First game'}: ${esc(s.names[white])} plays White.</p>
+      ${list.length ? `<h2>Games</h2><ol class="games">${list.map(row).reverse().join('')}</ol>` : ''}
+      <button class="btn quiet danger" data-act="delete">${bin} Delete series</button>`;
   }
 
   // A finished game, move by move, for one reader: the player at this end stays at the bottom.
   function reviewScreen(s) {
-    const g = api.records.get(`match.${view.series}.${view.game}`);
+    const g = read(`match.${view.series}.${view.game}`);
     if (!g) return '<p>This game is not here.</p>';
     const { states, played } = M.replay(g.moves), ply = Math.max(0, Math.min(view.ply ?? played.length, played.length)), low = colourIn(g, 0);
     const who = p => `<p class="player">${api.badge(colourIn(g, p))}<b>${esc(s.names[p])}</b></p>`;
@@ -156,6 +168,34 @@ globalThis.Board = (() => {
     const at = scrollY;
     draw();
     scrollTo(0, at);
+  }
+
+  // ---------- deleting ----------
+  // Nothing is deleted before the player says so.
+  function ask(title, text, yes, then) {
+    const box = $('sure');
+    $('sure-h').textContent = title;
+    $('sure-text').textContent = text;
+    $('sure-yes').textContent = yes;
+    box.returnValue = '';
+    box.onclose = () => { if (box.returnValue === 'yes') then(); };
+    box.showModal();
+  }
+  const erase = key => api.put(key, { deleted: true });
+  function deleteGame(gid) {
+    const sid = view.series, list = games(sid), i = list.findIndex(g => g.id === gid), g = list[i];
+    if (!g) return;
+    const about = g.result ? `${verdict(series(sid), g)}. The score changes with it.` : g.moves ? 'This game is not finished.' : 'This game has not started.';
+    ask(`Delete game ${i + 1}?`, `${about} This cannot be undone.`, 'Delete game', () => { erase(`match.${sid}.${gid}`); draw(); });
+  }
+  function deleteSeries() {
+    const sid = view.series, s = series(sid), n = games(sid).length;
+    const what = `${s.names[0]} vs ${s.names[1]}${n > 1 ? ` and its ${n} games` : n ? ' and its game' : ''}`;
+    ask('Delete this series?', `${what} will be deleted. This cannot be undone.`, 'Delete series', () => {
+      for (const g of games(sid)) erase(`match.${sid}.${g.id}`);
+      erase(`match.${sid}`);
+      history.back();
+    });
   }
 
   // ---------- the board ----------
@@ -181,9 +221,11 @@ globalThis.Board = (() => {
   const playerOf = colour => (colour === 'w' ? game.rec.white : 1 - game.rec.white);
 
   function take(sid, gid) {
-    const s = series(sid), kept = api.records.get(`match.${sid}.${gid}`);
+    const s = series(sid), kept = read(`match.${sid}.${gid}`);
     const rec = kept ? { ...kept, clock: kept.clock?.slice() }
-      : { made: Date.now(), white: M.whiteOf(s.first, games(sid).length), moves: '', result: '', how: '', offer: null, clock: s.time ? [s.time[0] * 60000, s.time[0] * 60000] : null };
+      : { made: Date.now(), white: 0, moves: '', result: '', how: '', offer: null, clock: s.time ? [s.time[0] * 60000, s.time[0] * 60000] : null };
+    // A game without a move has not had its turn yet, so it gets the colours that are due now.
+    if (!rec.moves && !rec.result) rec.white = M.nextWhite(s.first, playedIn(sid));
     // A game taken up again waits for a player: the clocks must not run while no one looks.
     game = { id: gid, sid, s, key: `match.${sid}.${gid}`, rec, ...M.replay(rec.moves), sel: -1, ask: [false, false], refused: [false, false], promo: null, since: null, paused: !!rec.moves && !rec.result };
     ticker = setInterval(tick, 100);
@@ -194,7 +236,7 @@ globalThis.Board = (() => {
   function putAway() {
     if (!game) return;
     halt();
-    if (game.rec.moves && !game.rec.result) save();
+    if (!game.rec.result && (game.paused || game.rec.moves)) save();
     clearInterval(ticker);
     drop();
     game = null;
@@ -264,7 +306,7 @@ globalThis.Board = (() => {
     else if (what === 'offer') { r.offer = p; if (r.moves) save(true); }
     else if (what === 'accept') { if (r.offer === 1 - p) return end({ result: M.DRAW, how: 'agreed' }); }
     else if (what === 'decline') { game.refused[1 - p] = true; r.offer = null; if (r.moves) save(true); }
-    else if (what === 'pause') { halt(); game.paused = true; game.sel = -1; game.promo = null; drop(); if (r.moves) save(); return drawGame(); }
+    else if (what === 'pause') { halt(); game.paused = true; game.sel = -1; game.promo = null; drop(); save(); return drawGame(); }
     else if (what === 'resume') { lockScreen(); game.paused = false; run(); return drawGame(); }
     else if (what === 'leave' || what === 'series') return history.back();
     else if (what === 'next') return visit({ view: 'game', series: game.sid, game: newId() }, true);
@@ -323,7 +365,7 @@ globalThis.Board = (() => {
       keys = key('next', 'Next game', 'first') + `<a href="${M.lichess(r.moves, colour)}" target="_blank" rel="noopener">Review on Lichess</a>` + key('series', 'Series');
     } else if (game.paused) {
       text = 'Paused';
-      keys = key('resume', 'Resume', 'first') + key('leave', 'Leave game');
+      keys = key('resume', 'Resume', 'first') + key('leave', 'Save and exit');
     } else if (game.ask[p]) {
       text = 'Resign this game?';
       keys = key('yes', 'Yes, resign', 'first') + key('keep', 'No');
@@ -434,19 +476,26 @@ globalThis.Board = (() => {
   function init(given) {
     api = given;
     $('match').addEventListener('click', e => {
-      const el = e.target.closest('[data-act],[data-series],[data-game],[data-review],[data-ply]');
+      const el = e.target.closest('[data-act],[data-series],[data-game],[data-review],[data-ply],[data-del]');
       if (!el) return;
       const d = el.dataset;
       if (d.act === 'new') visit({ view: 'new' });
       else if (d.act === 'back') history.back();
       else if (d.act === 'home') api.home();
       else if (d.act === 'play') visit({ view: 'game', series: view.series, game: newId() });
+      else if (d.act === 'delete') deleteSeries();
+      else if (d.del) deleteGame(d.del);
       else if (d.series) visit({ view: 'series', series: d.series });
       else if (d.game) visit({ view: 'game', series: view.series, game: d.game });
       else if (d.review) visit({ view: 'review', series: view.series, game: d.review });
       else if (d.ply !== undefined) step(+d.ply);
     });
     $('match').addEventListener('submit', e => { e.preventDefault(); create(e.target); });
+    // A tap beside the question is a "no".
+    $('sure').addEventListener('click', e => {
+      const b = $('sure').getBoundingClientRect();
+      if (e.target === $('sure') && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) $('sure').close();
+    });
     $('match').addEventListener('change', e => { if (e.target.name === 'time') $('match').querySelector('.custom').hidden = e.target.value !== 'custom'; });
     $('game').addEventListener('click', e => {
       if (!game) return;

@@ -50,8 +50,9 @@ globalThis.Match = (() => {
   }
 
   // Players are 0, at the bottom of the screen, and 1, at the top. Who is White in the first game is drawn
-  // (`first`), and the colours change with every game played.
-  const whiteOf = (first, games) => (first + games) % 2;
+  // (`first`). After that White goes to whoever had Black in the latest game played, so the colours still
+  // change when an older game has been deleted.
+  const nextWhite = (first, played) => (played.length ? 1 - played[played.length - 1].white : first);
   // Points of player 0 and player 1: 1 for a win, a half for a draw.
   function score(games) {
     const points = [0, 0];
@@ -79,5 +80,5 @@ globalThis.Match = (() => {
     return `https://lichess.org/analysis${all.length ? `/pgn/${all.join('_')}` : ''}?color=${colour === 'w' ? 'white' : 'black'}${all.length ? `#${ply ?? all.length}` : ''}`;
   }
 
-  return { TIMES, DRAW, replay, outcome, flag, whiteOf, score, points, clock, count, timeName, timeText, lichess };
+  return { TIMES, DRAW, replay, outcome, flag, nextWhite, score, points, clock, count, timeName, timeText, lichess };
 })();
